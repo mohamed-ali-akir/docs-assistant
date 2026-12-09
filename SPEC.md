@@ -52,7 +52,7 @@ Exclu (pour l'instant) :
 
 ## Jalons
 
-### J1 — Socle et outillage
+### J1 — Socle et outillage ✅
 - Livrable : structure `backend/` (FastAPI, uv) et `frontend/` (Next.js), docker compose Postgres + pgvector, migrations Alembic, commande de vérification, script de pilotage, hooks, relecteur, CI, dépôt GitHub.
 - Critères vérifiables : `bash scripts/check.sh` renvoie 0 ; le Stop hook bloque quand un test casse ; `GET /health` répond avec l'état de la base et d'Ollama.
 - Commande de vérification : `bash scripts/check.sh`
@@ -60,7 +60,7 @@ Exclu (pour l'instant) :
 - Dépend de : —
 - Effort conseillé : medium
 
-### J2 — Corpus et ingestion des documents
+### J2 — Corpus et ingestion des documents ✅
 - Livrable : générateur du corpus de l'entreprise fictive ; parseurs par format ; découpage en passages avec page ou section ; tables `documents` et `chunks` ; déduplication ; CLI `ingest`.
 - Critères vérifiables : tests des parseurs sur un fichier de chaque format ; tests du découpage (taille, chevauchement, métadonnées conservées) ; réingestion idempotente.
 - Commande de vérification : `bash scripts/check.sh`
@@ -110,6 +110,9 @@ Exclu (pour l'instant) :
 - **Recherche hybride + RRF** : les embeddings seuls ratent les termes exacts (numéros de procédure, noms de produit) ; le plein texte seul rate les reformulations. RRF combine les deux sans calibrer de scores.
 - **Postgres + pgvector plutôt qu'une base vectorielle dédiée** : une seule base pour les métadonnées et les vecteurs, transactions, jointures ; c'est la stack la plus courante en entreprise.
 - **Corpus fictif généré par script** : aucune donnée réelle d'entreprise ; les faits des documents clés sont connus, ce qui rend l'évaluation possible.
+- **Source d'un document = chemin absolu du fichier** : deux dossiers qui contiennent chacun un `README.md` donnent deux documents distincts. Revers : un dossier déplacé est vu comme de nouveaux fichiers (doublons des anciens). La suppression des documents disparus (`--prune`) est l'exercice de J2 dans APPRENDRE.md.
+- **Titres de PDF détectés par la police** (gras ou plus grande que le corps), et par la numérotation pour les PDF sans style. Limite connue : un mot en gras isolé sur sa ligne peut passer pour un titre.
+- **Un commit par fichier ingéré** : une erreur sur un fichier n'annule pas les autres ; seule une base injoignable arrête la passe.
 - **Dépôt privé** : le passer en public pour le portfolio est une décision de l'utilisateur.
 
 ## Écarts avec le prompt d'origine (et pourquoi)
