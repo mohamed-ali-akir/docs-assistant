@@ -56,3 +56,23 @@ Ajoute un filtre `fmt` à `search()` (par exemple, seulement les PDF) : une join
 
 1. Qu'est-ce qu'un embedding, et pourquoi deux phrases de sens proche ont-elles des vecteurs proches ?
 2. Pourquoi la recherche vectorielle seule ne suffit-elle pas en entreprise ? Comment combines-tu deux classements dont les scores n'ont pas la même échelle ?
+
+## J4 — Génération RAG avec citations et API
+
+### Choix techniques
+
+- **Des sources numérotées dans le prompt, des citations vérifiées dans le code** (`core/prompt.py`, `core/citations.py`). Le modèle reçoit `[1] Titre (page, section)` + texte, et doit finir chaque phrase par `[n]`. Ensuite, le code ne lui fait pas confiance. Un numéro inexistant est retiré. Les variantes (`[1-3]`, `[Source 2]`) sont normalisées. Une réponse qui ne cite *aucune* source valide est traitée comme un refus. C'est ce qui rend les citations « exactes » : chacune pointe vers un passage réellement fourni, avec sa page et sa section.
+- **Le refus est un mot-clé, pas une phrase** (`NOT_FOUND`). Le modèle n'a pas à traduire « je ne sais pas ». Le code reconnaît le mot-clé et affiche une phrase dans la langue de la question. En streaming, les derniers caractères sont retenus un instant (`_HOLDBACK` dans `services/answering.py`) : ainsi `NOT_FOUND` n'apparaît jamais à l'écran, même s'il arrive en plusieurs morceaux ou en `**gras**`.
+- **Streaming SSE** (`POST /chat`) : la réponse s'affiche mot à mot, comme ChatGPT. L'événement final `done` fait foi : il contient le texte vérifié et les citations, et le front remplace le texte reçu en flux. La recherche se fait *avant* le flux, pour libérer la connexion à la base pendant que le modèle écrit (plusieurs secondes).
+- **Sécurité de l'upload** : nom de fichier nettoyé (pas de `../`), taille limitée, fichier rangé sous son empreinte. Un document HTML envoyé est servi en texte brut avec `Content-Security-Policy: sandbox`, sinon un `<script>` caché dans un document s'exécuterait sur le domaine de l'API (XSS stockée). Les citations ne renvoient que le nom du fichier, jamais le chemin du serveur.
+
+La relecture a trouvé 13 problèmes, dont 3 graves : `NOT_FOUND [1][2]` affiché à l'utilisateur comme réponse, une XSS stockée et des jokers `%`/`_` non échappés dans la recherche de documents. Chacun a son test.
+
+### À toi de coder
+
+Ajoute un historique de conversation : `POST /chat` accepte `history: [{question, answer}]` (3 derniers échanges maximum). `build_messages` les insère comme messages `user`/`assistant` avant la question. Test dans `backend/tests/test_citations.py` : avec un historique de 2 échanges, `build_messages` renvoie 6 messages dans le bon ordre. Réfléchis à ceci : la *recherche* doit-elle utiliser la question seule (« et pour les PDF ? ») ou une question reformulée avec l'historique ?
+
+### Questions d'entretien
+
+1. Comment empêches-tu un LLM d'inventer une réponse dans un système RAG ? Et comment le vérifies-tu, au lieu de l'espérer ?
+2. Ton assistant affiche des documents envoyés par les utilisateurs : quels risques de sécurité vois-tu (injection de prompt dans un document, XSS, fuite d'un document vers quelqu'un qui n'y a pas droit) ?
