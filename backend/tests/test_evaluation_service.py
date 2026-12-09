@@ -91,6 +91,23 @@ def test_cli_writes_the_report(reference: Path, tmp_path: Path) -> None:
 
 
 @pytest.mark.usefixtures("indexed")
+def test_cli_accepts_k_above_the_default_candidates(reference: Path, tmp_path: Path) -> None:
+    args = ["--retrieval-only", "--k", "40", "--reference", str(reference)]
+    result = CliRunner().invoke(app, ["eval", *args, "--report", str(tmp_path / "r.md")])
+    assert result.exit_code == 0, result.output
+
+
+def test_cli_reports_an_unreadable_reference(tmp_path: Path) -> None:
+    bad = tmp_path / "bad.jsonl"
+    bad.write_text("not json\n")
+    for path in (bad, tmp_path / "absent.jsonl"):
+        result = CliRunner().invoke(app, ["eval", "--reference", str(path)])
+        assert result.exit_code == 1
+        assert "Jeu de référence illisible" in result.output
+        assert result.exception is None or isinstance(result.exception, SystemExit)
+
+
+@pytest.mark.usefixtures("indexed")
 def test_cli_fails_when_a_threshold_is_missed(tmp_path: Path) -> None:
     reference = tmp_path / "reference.jsonl"
     reference.write_text('{"question": "refund", "expected_source": "absent.pdf"}\n')

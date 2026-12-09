@@ -11,6 +11,7 @@ RAG sur les documents d'une entreprise. Plan et jalons : SPEC.md. Notes pédagog
 - Front : `cd frontend && npm run dev` (http://localhost:3000).
 - Vérifier tout : `bash scripts/check.sh` (ou `backend` / `frontend`).
 - Piloter le produit : `python scripts/pilote.py health` ou `ask "question"` ; parcours navigateur : `cd frontend && npm run e2e` (API + front + Ollama lancés). Écrans : docs/feature-map.md.
+- Évaluer : `cd backend && python -m uv run docs-assistant eval` (passe complète, ~20 min, écrit `eval/rapport.md`, code 1 si un seuil manque) ; `--retrieval-only` pour la recherche seule (quelques secondes).
 
 ## Conventions
 

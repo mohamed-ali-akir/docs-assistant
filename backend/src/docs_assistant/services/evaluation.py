@@ -40,7 +40,8 @@ def run_case(
 ) -> CaseResult:
     """Une question : passages trouvés, puis réponse vérifiée si un LLM est fourni."""
     start = time.perf_counter()
-    hits = search(session, embedder, case.question, k=max(k, ANSWER_K))
+    wanted = max(k, ANSWER_K)
+    hits = search(session, embedder, case.question, k=wanted, candidates=max(30, wanted))
     retrieved = tuple(hit.filename for hit in hits)
     if llm is None:
         return CaseResult(case, retrieved, seconds=time.perf_counter() - start)

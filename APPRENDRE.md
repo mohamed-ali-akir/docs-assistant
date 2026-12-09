@@ -93,3 +93,20 @@ Ajoute un bouton « Copier la réponse » sous chaque réponse : il copie le tex
 
 1. Comment afficherais-tu une réponse de LLM en streaming dans une interface web ? Quelles différences entre SSE, WebSocket et polling ?
 2. Comment tester de bout en bout une application qui dépend d'un LLM non déterministe ? (Indice : on teste des propriétés, comme « au moins une citation qui pointe vers le bon document », pas le texte exact.)
+
+## J6 — Banc d'évaluation
+
+### Choix techniques
+
+- **Un jeu de référence écrit à la main, versionné** (`backend/eval/jeu_reference.jsonl`) : 45 questions formulées comme un salarié (« Can a customer still get their money back three weeks after the parcel arrived? », pas « refund window »), avec le fichier attendu et des faits courts à retrouver (`["30 days", "30 jours"]`), plus 12 questions hors corpus qui doivent être refusées. Le corpus est fictif et généré : on connaît la bonne réponse, ce qui rend la mesure possible. Alternatives écartées : générer les questions par LLM (rapide, mais elles recopient les phrases du document et gonflent les scores) ou un juge LLM (RAGAS, « LLM-as-a-judge » : utile pour la fidélité, mais lent, non déterministe, et un 7B local juge mal). Les faits attendus se comparent en code (`core/evaluation.py`) : casse, `€`/`eur`, virgule décimale, et un nombre n'est jamais trouvé dans un autre (« 10 » n'est pas dans « 2010 »).
+- **Mesurer la recherche et la réponse séparément.** hit@k et MRR disent si le bon document arrive dans le contexte ; la précision des citations, le rappel des faits et les taux de refus disent ce que le LLM en fait. Sans cette séparation, on ne sait pas qui corriger : sur la première passe, 5 des 8 échecs venaient de la recherche, pas du modèle. `--retrieval-only` mesure la recherche en quelques secondes, sans GPU ; la passe complète prend une vingtaine de minutes. Une métrique sans question concernée vaut « n/a », jamais 0.
+- **Le banc a trouvé un vrai défaut : `ts_rank_cd` n'a pas d'IDF** (`core/lexical.py`, `storage/search.py`). Avec des mots combinés en OU, un passage qui répète « customer » trois fois passait devant celui qui contient « voucher », le seul mot qui porte la question ; RRF reléguait alors le premier résultat vectoriel. Pondérer chaque mot par l'IDF de BM25 a fait passer hit@5 de 0,87 à 0,98. Alternative : l'extension `pg_search`/ParadeDB (vrai BM25 dans Postgres), plus complète mais une dépendance de plus. Limite restante : un passage 1er en vecteurs mais absent de la liste plein texte reste battu par deux rangs moyens ; un reranker réglerait ça.
+
+### À toi de coder
+
+Ajoute `--repeat N` à `docs-assistant eval` : la passe est lancée N fois et le rapport affiche, pour chaque métrique, la moyenne et l'écart min-max. Écris `aggregate(metrics: list[Metrics]) -> dict[str, tuple[float, float, float]]` dans `core/evaluation.py`. Test dans `backend/tests/test_evaluation.py` : deux `Metrics` avec hit@k 0,8 et 1,0 donnent `(0.9, 0.8, 1.0)`, et une métrique `None` dans toutes les passes reste absente. Question : pourquoi la recherche n'a-t-elle pas besoin de répétitions, alors que la réponse en a besoin ?
+
+### Questions d'entretien
+
+1. Comment évalues-tu un système RAG ? Quelles métriques pour la recherche, lesquelles pour la génération, et pourquoi les séparer ?
+2. Ton hit@5 passe de 0,87 à 0,98 après une modification. Qu'est-ce qui pourrait rendre ce chiffre trompeur (jeu trop petit, réglage sur le jeu de test, questions qui recopient les documents), et comment t'en protèges-tu ?

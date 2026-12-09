@@ -6,6 +6,7 @@ from typing import Annotated
 
 import typer
 import uvicorn
+from sqlalchemy.exc import OperationalError
 
 from docs_assistant.config import get_settings
 from docs_assistant.core.evaluation import CaseResult, failures, render_report
@@ -87,7 +88,11 @@ def eval_command(
     """
     if k < 1:
         raise typer.BadParameter("k doit être >= 1")
-    cases = load_reference(reference)
+    try:
+        cases = load_reference(reference)
+    except (OSError, ValueError) as exc:
+        print(f"Jeu de référence illisible ({reference}) : {exc}")
+        raise typer.Exit(1) from exc
 
     def progress(i: int, result: CaseResult) -> None:
         status = "échec" if failures(result, k) else "ok"
@@ -103,7 +108,7 @@ def eval_command(
                 k=k,
                 on_result=progress,
             )
-    except (EmbeddingError, LLMError) as exc:
+    except (EmbeddingError, LLMError, OperationalError) as exc:
         print(f"Évaluation impossible : {exc}")
         raise typer.Exit(1) from exc
 

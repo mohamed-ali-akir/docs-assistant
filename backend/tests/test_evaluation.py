@@ -93,6 +93,8 @@ def test_shipped_reference_set_covers_the_key_documents() -> None:
         ("Since 2010.", ["10"], False),
         ("Version 1.10 is out.", ["10"], False),
         ("Wait 10 days.", ["10"], True),
+        ("Open from 10.00 to 19.30.", ["10"], True),
+        ("Rate 10.5 %.", ["10"], False),
         ("Within 30" + chr(0xA0) + "days.", ["30 days"], True),  # espace insécable
         ("", ["30 days"], False),
     ],

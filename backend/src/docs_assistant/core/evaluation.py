@@ -96,7 +96,8 @@ def contains_fact(answer: str, variants: Sequence[str]) -> bool:
     for variant in variants:
         needle = normalize(variant)
         before = r"(?<![\d.])" if needle[:1].isdigit() else ""
-        after = r"(?!\.?\d)" if needle[-1:].isdigit() else ""
+        # « 10 » est trouvé dans « 10.00 » (heure, prix) mais pas dans « 10.5 » ni « 105 ».
+        after = r"(?!\d)(?!\.0*[1-9])" if needle[-1:].isdigit() else ""
         if needle and re.search(before + re.escape(needle) + after, text):
             return True
     return False
