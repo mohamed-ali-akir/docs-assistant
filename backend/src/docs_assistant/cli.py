@@ -118,7 +118,8 @@ def eval_command(
         ("Durée", f"{run.seconds:.0f} s"),
     ]
     report.parent.mkdir(parents=True, exist_ok=True)
-    report.write_text(render_report(run.metrics, run.results, context), encoding="utf-8")
+    text = render_report(run.metrics, run.results, context)
+    report.write_text(text, encoding="utf-8", newline="\n")  # même fichier sous Windows
     m = run.metrics
     for label, value in [
         (f"hit@{k}", m.hit_at_k),
