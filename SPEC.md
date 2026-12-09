@@ -82,7 +82,7 @@ Exclu (pour l'instant) :
 - Dépend de : J3
 - Effort conseillé : medium
 
-### J5 — Interface Next.js
+### J5 — Interface Next.js ✅
 - Livrable : page de chat (streaming, citations cliquables, panneau source), page documents (liste, upload, état).
 - Critères vérifiables : lint, types et build du front ; test e2e Playwright du parcours principal.
 - Preuve sur le produit réel : capture Playwright du chat avec une source ouverte.

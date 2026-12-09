@@ -10,7 +10,7 @@ RAG sur les documents d'une entreprise. Plan et jalons : SPEC.md. Notes pédagog
 - API : `cd backend && python -m uv run docs-assistant serve`.
 - Front : `cd frontend && npm run dev` (http://localhost:3000).
 - Vérifier tout : `bash scripts/check.sh` (ou `backend` / `frontend`).
-- Piloter le produit : `python scripts/pilote.py health` ou `ask "question"`.
+- Piloter le produit : `python scripts/pilote.py health` ou `ask "question"` ; parcours navigateur : `cd frontend && npm run e2e` (API + front + Ollama lancés). Écrans : docs/feature-map.md.
 
 ## Conventions
 

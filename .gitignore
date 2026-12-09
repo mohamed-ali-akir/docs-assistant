@@ -10,3 +10,4 @@ data/corpus/
 data/uploads/
 .claude/settings.local.json
 .claude/progress.md
+.claude/worktrees/
