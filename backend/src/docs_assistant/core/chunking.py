@@ -24,10 +24,13 @@ class Chunk:
     page: int | None
     section: str | None
 
+    def context(self, title: str) -> str:
+        """« Titre > Section » : situe le passage pour la recherche (vecteurs et plein texte)."""
+        return f"{title} > {self.section}" if self.section else title
+
     def embedding_text(self, title: str) -> str:
-        """Texte donné au modèle d'embedding : le contexte (titre, section) aide la recherche."""
-        header = f"{title} > {self.section}" if self.section else title
-        return f"{header}\n{self.content}"
+        """Texte donné au modèle d'embedding : le contexte aide à retrouver le passage."""
+        return f"{self.context(title)}\n{self.content}"
 
 
 def split_sentences(text: str) -> list[str]:

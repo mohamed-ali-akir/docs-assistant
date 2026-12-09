@@ -16,6 +16,8 @@ from sqlalchemy.orm import Session
 
 from docs_assistant.core.chunking import chunk_document
 from docs_assistant.core.parsing import SUPPORTED_SUFFIXES, parse
+from docs_assistant.providers.embeddings import Embedder, EmbeddingError
+from docs_assistant.services.retrieval import check_embedder
 from docs_assistant.storage.models import Chunk, Document
 
 
@@ -41,7 +43,9 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def ingest_file(session: Session, path: Path, source: str) -> tuple[Outcome, int]:
+def ingest_file(
+    session: Session, path: Path, source: str, embedder: Embedder
+) -> tuple[Outcome, int]:
     """Indexe un fichier sous le nom `source`. Renvoie le résultat et le nombre de passages écrits.
 
     Ne fait pas de commit : l'appelant décide de la transaction.
@@ -63,6 +67,8 @@ def ingest_file(session: Session, path: Path, source: str) -> tuple[Outcome, int
 
     parsed = parse(path)
     chunks = chunk_document(parsed)
+    # Embeddings calculés avant toute écriture : si Ollama échoue, la base n'est pas touchée.
+    vectors = embedder.embed([c.embedding_text(parsed.title) for c in chunks]) if chunks else []
     if existing is None:
         doc = Document(source=source)
         session.add(doc)
@@ -82,8 +88,10 @@ def ingest_file(session: Session, path: Path, source: str) -> tuple[Outcome, int
             content=c.content,
             page=c.page,
             section=c.section[:512] if c.section else None,
+            context=c.context(doc.title),
+            embedding=vector,
         )
-        for c in chunks
+        for c, vector in zip(chunks, vectors, strict=True)
     ]
     session.flush()
     return outcome, len(chunks)
@@ -95,16 +103,17 @@ def iter_supported_files(folder: Path) -> list[Path]:
     )
 
 
-def ingest_folder(session: Session, folder: Path) -> IngestReport:
+def ingest_folder(session: Session, folder: Path, embedder: Embedder) -> IngestReport:
     """Indexe tous les fichiers pris en charge du dossier ; un fichier illisible n'arrête rien."""
+    check_embedder(embedder)
     report = IngestReport()
     for path in iter_supported_files(folder):
         source = path.resolve().as_posix()
         try:
-            outcome, written = ingest_file(session, path, source)
+            outcome, written = ingest_file(session, path, source, embedder)
             session.commit()  # un commit par fichier : une erreur ne perd pas le travail fait
-        except (OperationalError, InterfaceError):
-            raise  # base injoignable : inutile d'essayer les fichiers suivants
+        except (OperationalError, InterfaceError, EmbeddingError):
+            raise  # base ou modèle injoignable : inutile d'essayer les fichiers suivants
         except Exception as exc:
             session.rollback()
             report.record(Outcome.FAILED)
