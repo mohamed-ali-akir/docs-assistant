@@ -6,6 +6,8 @@ from sqlalchemy.orm import Session
 from docs_assistant.providers.embeddings import FakeEmbedder
 from docs_assistant.services.ingestion import ingest_folder
 from docs_assistant.services.retrieval import search
+from docs_assistant.storage.models import Chunk
+from docs_assistant.storage.search import keyword_search
 
 pytestmark = pytest.mark.db
 
@@ -75,3 +77,22 @@ def test_query_without_words_returns_nothing(indexed: Session, query: str) -> No
 def test_invalid_k_is_refused(indexed: Session, k: int) -> None:
     with pytest.raises(ValueError, match="k"):
         search(indexed, FakeEmbedder(), "refund", k=k)
+
+
+def test_rare_word_beats_repeated_common_words(db_session: Session, tmp_path: Path) -> None:
+    """Sans IDF, les passages qui répètent « customer » passaient devant le seul passage
+    qui contient « voucher », le mot qui porte la question (cas réel du banc d'évaluation)."""
+    for i in range(5):
+        (tmp_path / f"ticket{i}.md").write_text(
+            f"# Ticket {i}\n\n## Notes\n\nThe customer called. The customer was happy. "
+            "Every customer gets an answer.\n",
+            encoding="utf-8",
+        )
+    (tmp_path / "loyalty.md").write_text(
+        "# Loyalty\n\n## Points\n\nA voucher is worth EUR 10.\n", encoding="utf-8"
+    )
+    ingest_folder(db_session, tmp_path, FakeEmbedder())
+    ids = keyword_search(db_session, "customer voucher", 6)
+    first = db_session.get(Chunk, ids[0])
+    assert first is not None
+    assert first.document.title == "Loyalty"
