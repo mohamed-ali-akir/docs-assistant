@@ -37,3 +37,22 @@ Ajoute une option `--prune` à `docs-assistant ingest` : elle supprime de la bas
 
 1. Comment choisis-tu la taille des chunks et le chevauchement ? Que se passe-t-il si les chunks sont trop petits, ou trop grands ?
 2. Ton système doit réindexer 50 000 documents chaque nuit. Comment évites-tu de tout recalculer ?
+
+## J3 — Embeddings et recherche hybride
+
+### Choix techniques
+
+- **Embeddings bge-m3 via Ollama** (1024 dimensions, multilingue) : la question en français « Combien de jours de télétravail ? » retrouve la *Politique de télétravail*, et une question en anglais trouve un document anglais. Les vecteurs sont normalisés (longueur 1), donc distance cosinus et produit scalaire classent pareil. Alternatives : `text-embedding-3-small` d'OpenAI (payant, données envoyées) ou `sentence-transformers` en Python (il faudrait PyTorch dans l'API). Changer de modèle oblige à tout réindexer : des vecteurs de deux modèles différents ne se comparent pas.
+- **Index HNSW** (`ix_chunks_embedding`) : un graphe où chaque vecteur est relié à ses voisins proches, parcouru du général au précis. La recherche est approchée (elle peut rater un voisin) mais reste rapide sur des millions de vecteurs. IVFFlat, l'autre index de pgvector, demande des données déjà présentes pour construire ses groupes et se dégrade quand on ajoute des documents.
+- **Recherche hybride + RRF** (`services/retrieval.py`, `core/fusion.py`) : on lance deux recherches (vecteurs et mots) et on additionne `1/(60 + rang)`. On le voit sur le vrai corpus : pour « What's our refund policy? », le meilleur passage est 2e en vecteurs et 1er en mots ; la fusion le met en tête. Pour « IR-7 », seuls les mots trouvent la procédure de façon sûre : un embedding ne « comprend » pas un code arbitraire.
+
+Un bug réel trouvé par un test : `to_tsquery` racinisait une seconde fois des mots déjà racinisés (« expenses » → « expens » → « expen »), et le titre ne matchait plus. Le test `test_words_of_the_document_title_are_searchable` l'empêche de revenir.
+
+### À toi de coder
+
+Ajoute un filtre `fmt` à `search()` (par exemple, seulement les PDF) : une jointure sur `documents` dans les deux requêtes de `storage/search.py`. Test dans `backend/tests/test_retrieval.py` : avec `fmt="md"`, aucun résultat n'est un PDF. Question bonus : pourquoi filtrer *dans* la requête SQL plutôt qu'après la fusion ? (Indice : `candidates=30`.)
+
+### Questions d'entretien
+
+1. Qu'est-ce qu'un embedding, et pourquoi deux phrases de sens proche ont-elles des vecteurs proches ?
+2. Pourquoi la recherche vectorielle seule ne suffit-elle pas en entreprise ? Comment combines-tu deux classements dont les scores n'ont pas la même échelle ?

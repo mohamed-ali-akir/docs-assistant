@@ -5,6 +5,10 @@ from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Taille des vecteurs de bge-m3, fixée dans le schéma de la base (migration 0003).
+# Changer de modèle d'embedding demande une migration et une réindexation complète.
+EMBEDDING_DIM = 1024
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -16,7 +20,6 @@ class Settings(BaseSettings):
     ollama_url: str = "http://localhost:11434"
     llm_model: str = "qwen2.5:7b"
     embedding_model: str = "bge-m3"
-    embedding_dim: int = 1024
 
     # "ollama" en usage réel, "fake" pour les tests et la CI (déterministe, sans GPU).
     provider: str = "ollama"

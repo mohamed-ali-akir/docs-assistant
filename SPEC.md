@@ -68,7 +68,7 @@ Exclu (pour l'instant) :
 - Dépend de : J1
 - Effort conseillé : high (schéma de données)
 
-### J3 — Embeddings et recherche hybride
+### J3 — Embeddings et recherche hybride ✅
 - Livrable : interface `Embedder` (Ollama, faux), colonne `vector(1024)` + index HNSW, recherche plein texte, fusion RRF, CLI `search`.
 - Critères vérifiables : tests de la fusion RRF ; test d'intégration de recherche sur Postgres avec le faux embedder.
 - Preuve sur le produit réel : `docs-assistant search "refund policy"` classe la politique de remboursement en premier.

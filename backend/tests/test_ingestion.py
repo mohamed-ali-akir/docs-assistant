@@ -4,10 +4,16 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from docs_assistant.services.ingestion import Outcome, ingest_folder
+from docs_assistant.providers.embeddings import EmbeddingError, FakeEmbedder
+from docs_assistant.services.ingestion import IngestReport, Outcome
+from docs_assistant.services.ingestion import ingest_folder as _ingest_folder
 from docs_assistant.storage.models import Chunk, Document
 
 pytestmark = pytest.mark.db
+
+
+def ingest_folder(session: Session, folder: Path) -> IngestReport:
+    return _ingest_folder(session, folder, FakeEmbedder())
 
 
 def _write(folder: Path, name: str, text: str) -> Path:
@@ -119,3 +125,25 @@ def test_very_long_section_title_is_truncated_not_fatal(
     section = db_session.scalar(select(Chunk.section))
     assert section is not None
     assert len(section) == 512
+
+
+def test_every_chunk_gets_an_embedding(db_session: Session, tmp_path: Path) -> None:
+    _write(tmp_path, "a.md", "# A\n\nAlpha.\n\n## S\n\nBeta.\n")
+    ingest_folder(db_session, tmp_path)
+    vectors = db_session.scalars(select(Chunk.embedding)).all()
+    assert len(vectors) == 2
+    assert all(v is not None and len(v) == 1024 for v in vectors)
+
+
+def test_unreachable_embedding_model_stops_ingestion_without_writing(
+    db_session: Session, tmp_path: Path
+) -> None:
+    class BrokenEmbedder(FakeEmbedder):
+        def embed(self, texts: list[str]) -> list[list[float]]:
+            raise EmbeddingError("Ollama down")
+
+    _write(tmp_path, "a.md", "# A\n\nAlpha.\n")
+    with pytest.raises(EmbeddingError):
+        _ingest_folder(db_session, tmp_path, BrokenEmbedder())
+    db_session.rollback()
+    assert _count(db_session, Document) == 0
