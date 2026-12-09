@@ -98,7 +98,7 @@ Exclu (pour l'instant) :
 - Parallélisable avec : J5
 - Effort conseillé : medium
 
-### J7 — Finition et vitrine
+### J7 — Finition et vitrine ✅
 - Livrable : README vitrine (schéma, captures, résultats d'évaluation), CI au vert, APPRENDRE.md complet.
 - Dépend de : J5, J6
 - Effort conseillé : medium
