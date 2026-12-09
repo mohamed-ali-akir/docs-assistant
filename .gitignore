@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+data/corpus/
+data/uploads/
+.claude/settings.local.json
+.claude/progress.md
