@@ -63,6 +63,7 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 markers = [
     "db: needs the Postgres database (docker compose up -d db)",
     "ollama: needs a running Ollama with the configured models",

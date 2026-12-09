@@ -24,6 +24,7 @@ if [[ "$cible" == "all" || "$cible" == "frontend" ]]; then
   (
     cd frontend
     npm run --silent lint
+    npx next typegen > /dev/null  # types de routes (LayoutProps...) attendus par tsc
     npx tsc --noEmit
     npm run --silent build > /dev/null
   )
