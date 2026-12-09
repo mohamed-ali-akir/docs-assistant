@@ -26,6 +26,7 @@ if [[ "$cible" == "all" || "$cible" == "frontend" ]]; then
     npm run --silent lint
     npx next typegen > /dev/null  # types de routes (LayoutProps...) attendus par tsc
     npx tsc --noEmit
+    npx vitest run --reporter=dot
     npm run --silent build > /dev/null
   )
 fi

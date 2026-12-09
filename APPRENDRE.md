@@ -76,3 +76,20 @@ Ajoute un historique de conversation : `POST /chat` accepte `history: [{question
 
 1. Comment empêches-tu un LLM d'inventer une réponse dans un système RAG ? Et comment le vérifies-tu, au lieu de l'espérer ?
 2. Ton assistant affiche des documents envoyés par les utilisateurs : quels risques de sécurité vois-tu (injection de prompt dans un document, XSS, fuite d'un document vers quelqu'un qui n'y a pas droit) ?
+
+## J5 — Interface Next.js
+
+### Choix techniques
+
+- **Streaming lu à la main** (`frontend/src/lib/sse.ts`) plutôt qu'`EventSource`. `EventSource` ne sait faire que des `GET`, alors que la question part en `POST`. On lit donc le corps de `fetch` morceau par morceau. Un morceau réseau peut couper un événement en deux : le parseur garde un tampon, et un test (`sse.test.ts`) vérifie ce cas.
+- **Le texte final remplace le texte en flux** : pendant l'écriture, on montre les mots bruts. À l'événement `done`, on affiche la réponse vérifiée par le backend, où chaque `[n]` devient un bouton. C'est le serveur qui décide de ce qui est une citation valide, jamais l'interface.
+- **Tests à deux niveaux** : Vitest pour la logique pure (parseur, découpage des citations), dans `bash scripts/check.sh`. Playwright pour les parcours réels (vraie API, vrai modèle, vrai navigateur), lancé à part avec `npm run e2e` parce qu'il a besoin d'Ollama. Un test e2e a trouvé un bug que ni le typage ni le lint ne voyaient : dans les navigateurs récents, `scrollIntoView` renvoie une Promise, et React refuse un effet qui renvoie autre chose qu'une fonction.
+
+### À toi de coder
+
+Ajoute un bouton « Copier la réponse » sous chaque réponse : il copie le texte et la liste des sources, au format `[1] Titre, page 2, section`. Écris la fonction de formatage dans `src/lib/` et teste-la avec Vitest (une réponse avec deux citations donne trois lignes attendues). Le bouton appelle `navigator.clipboard.writeText`.
+
+### Questions d'entretien
+
+1. Comment afficherais-tu une réponse de LLM en streaming dans une interface web ? Quelles différences entre SSE, WebSocket et polling ?
+2. Comment tester de bout en bout une application qui dépend d'un LLM non déterministe ? (Indice : on teste des propriétés, comme « au moins une citation qui pointe vers le bon document », pas le texte exact.)
