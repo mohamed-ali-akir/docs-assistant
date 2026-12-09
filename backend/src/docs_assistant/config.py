@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     llm_model: str = "qwen2.5:7b"
     embedding_model: str = "bge-m3"
 
+    # Dossier où sont rangés les fichiers envoyés par l'interface (data/uploads du dépôt).
+    upload_dir: Path = Path(__file__).resolve().parents[3] / "data" / "uploads"
+    max_upload_mb: int = 25
+
     # "ollama" en usage réel, "fake" pour les tests et la CI (déterministe, sans GPU).
     provider: str = "ollama"
 

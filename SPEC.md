@@ -75,7 +75,7 @@ Exclu (pour l'instant) :
 - Dépend de : J2
 - Effort conseillé : medium
 
-### J4 — Génération RAG avec citations et API
+### J4 — Génération RAG avec citations et API ✅
 - Livrable : interface `LLM` (Ollama, faux), prompt avec passages numérotés, vérification des citations, refus quand le contexte ne suffit pas, `POST /chat` en streaming SSE, `GET /documents`, `GET /chunks/{id}`, `POST /documents` (upload).
 - Critères vérifiables : tests de l'analyse des citations (citation inconnue retirée) ; test du refus ; test de l'API avec les faux fournisseurs.
 - Preuve sur le produit réel : `python scripts/pilote.py ask "What's our refund policy?"` sur l'API lancée avec Ollama.
