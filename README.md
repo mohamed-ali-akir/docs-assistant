@@ -81,6 +81,29 @@ cd frontend && npm run e2e       # parcours navigateur (API, front et Ollama lan
 - Front : analyse du flux SSE (Vitest) ; parcours complet sous Playwright (réponse sourcée, clic sur une citation, refus, page documents).
 - Un test vérifie que les modèles SQLAlchemy et les migrations Alembic décrivent le même schéma.
 
+## Évaluation
+
+Un jeu de référence écrit à la main ([backend/eval/jeu_reference.jsonl](backend/eval/jeu_reference.jsonl)) contient 45 questions sur le corpus, en anglais et en français, avec le document attendu et les faits à retrouver, plus 12 questions hors corpus qui doivent être refusées.
+
+```bash
+cd backend
+uv run docs-assistant eval                    # passe complète (~20 min), écrit eval/rapport.md
+uv run docs-assistant eval --retrieval-only   # recherche seule, quelques secondes
+```
+
+Résultats sur le vrai système (`bge-m3` + `qwen2.5:7b`), détail et échecs dans [eval/rapport.md](eval/rapport.md) :
+
+| Métrique | Valeur | Seuil visé |
+|---|---|---|
+| hit@5 (document attendu dans les 5 premiers passages) | 0,98 | ≥ 0,85 |
+| MRR@5 | 0,89 | |
+| Précision des citations | 1,00 | |
+| Rappel des faits attendus | 0,93 | |
+| Refus correct (hors corpus) | 1,00 | ≥ 0,80 |
+| Faux refus | 0,04 | |
+
+Le banc a révélé un défaut : le classement plein texte de Postgres (`ts_rank_cd`) ignore la rareté des mots. Je l'ai pondéré par l'IDF de BM25, et hit@5 est passé de 0,87 à 0,98. Ces chiffres viennent d'une seule passe et du même jeu qui a servi à mesurer ce correctif : ils sont un peu optimistes.
+
 ## Architecture
 
 ```
@@ -117,3 +140,5 @@ Le code backend est découpé en couches, et import-linter fait échouer la CI s
 - Un seul connecteur, le dossier local (pas de Google Drive, Notion ou SharePoint).
 - Le corpus de démonstration est synthétique ; les résultats sur de vrais documents d'entreprise restent à mesurer.
 - Un document supprimé du dossier n'est pas retiré de l'index.
+- Une réponse qui cite des sources tout en disant ne pas savoir passe la vérification des citations.
+- Une question en français sur un document en anglais ne s'appuie que sur la recherche vectorielle ; un reranker améliorerait les cas limites.
