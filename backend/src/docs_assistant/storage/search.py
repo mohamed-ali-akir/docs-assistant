@@ -2,10 +2,11 @@
 
 import uuid
 
-from sqlalchemy import cast, func, select
+from sqlalchemy import Float, case, cast, func, literal, select
 from sqlalchemy.dialects.postgresql import TSQUERY
 from sqlalchemy.orm import Session
 
+from docs_assistant.core.lexical import idf
 from docs_assistant.storage.models import Chunk
 
 
@@ -22,10 +23,12 @@ def _quote_lexeme(lexeme: str) -> str:
 
 
 def keyword_search(session: Session, query: str, limit: int) -> list[uuid.UUID]:
-    """Passages qui contiennent les mots de la question, classés par ts_rank_cd.
+    """Passages qui contiennent les mots de la question, classés par la somme des IDF
+    des mots trouvés, puis par ts_rank_cd à égalité.
 
     Les mots sont combinés en OU : une question en langage naturel contient rarement
-    tous ses mots dans un même passage.
+    tous ses mots dans un même passage. L'IDF (voir core/lexical.py) fait passer le
+    passage qui contient le mot rare devant ceux qui répètent les mots courants.
     """
     # Lexèmes de la question, racinisés une fois par Postgres (« expenses » -> « expens »).
     lexemes = session.scalars(
@@ -35,13 +38,25 @@ def keyword_search(session: Session, query: str, limit: int) -> list[uuid.UUID]:
         return []
     # Chaque lexème est cité ('...') puis converti tel quel en tsquery : pas de seconde
     # racinisation, et les caractères spéciaux d'un lexème (& d'une URL) restent du texte.
-    or_text = " | ".join(_quote_lexeme(lex) for lex in lexemes)
-    or_query = cast(or_text, TSQUERY)
+    matches = [Chunk.search_vector.op("@@")(cast(_quote_lexeme(lex), TSQUERY)) for lex in lexemes]
+    # Fréquence de chaque lexème en une seule passe sur la table. À des millions de
+    # passages, on lirait plutôt une table de statistiques tenue à jour (ts_stat).
+    total, *frequencies = session.execute(
+        select(func.count(), *(func.count().filter(match) for match in matches))
+    ).one()
+    score = sum(
+        (
+            case((match, literal(idf(total, df), Float)), else_=literal(0.0, Float))
+            for match, df in zip(matches, frequencies, strict=True)
+        ),
+        start=literal(0.0, Float),
+    )
+    or_query = cast(" | ".join(_quote_lexeme(lex) for lex in lexemes), TSQUERY)
     rank = func.ts_rank_cd(Chunk.search_vector, or_query)
     stmt = (
         select(Chunk.id)
         .where(Chunk.search_vector.op("@@")(or_query))
-        .order_by(rank.desc())
+        .order_by(score.desc(), rank.desc(), Chunk.id)
         .limit(limit)
     )
     return list(session.scalars(stmt))

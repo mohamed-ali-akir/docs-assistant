@@ -3,6 +3,7 @@
 import re
 import uuid
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
@@ -31,6 +32,11 @@ class SearchHit:
     def location(self) -> str:
         parts = [f"page {self.page}" if self.page else None, self.section]
         return ", ".join(p for p in parts if p) or "document entier"
+
+    @property
+    def filename(self) -> str:
+        """Nom du fichier source, sans le chemin du serveur."""
+        return PurePosixPath(self.source).name
 
 
 def check_embedder(embedder: Embedder) -> None:

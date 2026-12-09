@@ -90,7 +90,7 @@ Exclu (pour l'instant) :
 - Parallélisable avec : J6
 - Effort conseillé : medium
 
-### J6 — Banc d'évaluation
+### J6 — Banc d'évaluation ✅
 - Livrable : jeu de référence (questions, document attendu, éléments de réponse attendus, questions hors corpus) ; CLI `eval` ; rapport Markdown (hit@k, MRR, exactitude des citations, taux de refus).
 - Critères vérifiables : tests des métriques ; seuils de « terminé » atteints sur le vrai système.
 - Preuve sur le produit réel : rapport `eval/rapport.md` produit par le vrai système.
@@ -105,6 +105,8 @@ Exclu (pour l'instant) :
 
 ## Décisions prises (et pourquoi)
 
+- **Recherche plein texte pondérée par l'IDF** : `ts_rank_cd` ne connaît pas la rareté des mots ; avec une requête en OU, les passages qui répètent un mot courant passaient devant celui qui contient le mot rare. Le score est la somme des IDF (BM25) des mots trouvés ; hit@5 est passé de 0,87 à 0,98 sur le banc. Alternative écartée : `pg_search` (ParadeDB), une dépendance de plus.
+- **Évaluation par nom de fichier** : le jeu de référence désigne le document attendu par son nom. Un fichier déposé avec le même nom compterait comme le bon document ; acceptable pour un corpus de démonstration sans doublon de nom.
 - **Pas de LangChain ni LlamaIndex** : le but est d'apprendre ce que ces frameworks cachent (découpage, embeddings, recherche, prompt, citations). Chaque brique est écrite à la main, en peu de lignes ; APPRENDRE.md indique l'équivalent LangChain pour l'entretien.
 - **Ollama pour le LLM et les embeddings** : gratuit, local, aucune donnée ne sort. `bge-m3` est multilingue (questions en français ou en anglais sur des documents dans l'une ou l'autre langue).
 - **Recherche hybride + RRF** : les embeddings seuls ratent les termes exacts (numéros de procédure, noms de produit) ; le plein texte seul rate les reformulations. RRF combine les deux sans calibrer de scores.

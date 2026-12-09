@@ -1,15 +1,26 @@
 """Ligne de commande : docs-assistant --help."""
 
+from datetime import datetime
 from pathlib import Path
+from typing import Annotated
 
 import typer
 import uvicorn
+from sqlalchemy.exc import OperationalError
 
+from docs_assistant.config import get_settings
+from docs_assistant.core.evaluation import CaseResult, failures, render_report
 from docs_assistant.providers.embeddings import EmbeddingError
-from docs_assistant.providers.factory import get_embedder
+from docs_assistant.providers.factory import get_embedder, get_llm
+from docs_assistant.providers.llm import LLMError
+from docs_assistant.services.evaluation import evaluate, load_reference
 from docs_assistant.services.ingestion import ingest_folder
 from docs_assistant.services.retrieval import search as hybrid_search
 from docs_assistant.storage.db import session_factory
+
+_BACKEND = Path(__file__).resolve().parents[2]
+DEFAULT_REFERENCE = _BACKEND / "eval" / "jeu_reference.jsonl"
+DEFAULT_REPORT = _BACKEND.parent / "eval" / "rapport.md"
 
 app = typer.Typer(
     no_args_is_help=True, help="DocsAssistant : RAG sur les documents d'une entreprise."
@@ -60,3 +71,71 @@ def search(query: str, k: int = 5) -> None:
         ranks = f"vecteur #{hit.vector_rank or '-'}, mots #{hit.keyword_rank or '-'}"
         print(f"{i}. {hit.document_title} ({hit.location}) score {hit.score:.4f} [{ranks}]")
         print(f"   {hit.content[:160]}")
+
+
+@app.command(name="eval")
+def eval_command(
+    k: Annotated[int, typer.Option(help="Nombre de passages pour hit@k et MRR@k.")] = 5,
+    retrieval_only: Annotated[
+        bool, typer.Option(help="Mesure la recherche seule, sans appeler le LLM.")
+    ] = False,
+    report: Annotated[Path, typer.Option(help="Chemin du rapport Markdown.")] = DEFAULT_REPORT,
+    reference: Annotated[Path, typer.Option(help="Jeu de référence JSONL.")] = DEFAULT_REFERENCE,
+) -> None:
+    """Évalue le système sur le jeu de référence et écrit un rapport Markdown.
+
+    Code de sortie 1 si un seuil de « terminé » n'est pas atteint.
+    """
+    if k < 1:
+        raise typer.BadParameter("k doit être >= 1")
+    try:
+        cases = load_reference(reference)
+    except (OSError, ValueError) as exc:
+        print(f"Jeu de référence illisible ({reference}) : {exc}")
+        raise typer.Exit(1) from exc
+
+    def progress(i: int, result: CaseResult) -> None:
+        status = "échec" if failures(result, k) else "ok"
+        print(f"[{i}/{len(cases)}] {status} ({result.seconds:.1f} s) {result.case.question}")
+
+    try:
+        with session_factory()() as session:
+            run = evaluate(
+                session,
+                get_embedder(),
+                None if retrieval_only else get_llm(),
+                cases,
+                k=k,
+                on_result=progress,
+            )
+    except (EmbeddingError, LLMError, OperationalError) as exc:
+        print(f"Évaluation impossible : {exc}")
+        raise typer.Exit(1) from exc
+
+    settings = get_settings()
+    context = [
+        ("Date", datetime.now().strftime("%Y-%m-%d %H:%M")),
+        ("Mode", "recherche seule" if retrieval_only else "recherche et réponse"),
+        ("Fournisseur", settings.provider),
+        ("Embeddings", settings.embedding_model),
+        ("LLM", "-" if retrieval_only else settings.llm_model),
+        ("Jeu de référence", reference.name),
+        ("Durée", f"{run.seconds:.0f} s"),
+    ]
+    report.parent.mkdir(parents=True, exist_ok=True)
+    text = render_report(run.metrics, run.results, context)
+    report.write_text(text, encoding="utf-8", newline="\n")  # même fichier sous Windows
+    m = run.metrics
+    for label, value in [
+        (f"hit@{k}", m.hit_at_k),
+        (f"MRR@{k}", m.mrr),
+        ("précision des citations", m.citation_precision),
+        ("rappel des faits", m.fact_recall),
+        ("refus correct", m.correct_refusal_rate),
+        ("faux refus", m.false_refusal_rate),
+    ]:
+        print(f"{label} : {'n/a' if value is None else f'{value:.2f}'}")
+    print(f"Rapport : {report}")
+    if failed := m.failed_thresholds():
+        print(f"Seuils non atteints : {', '.join(failed)}")
+        raise typer.Exit(1)
