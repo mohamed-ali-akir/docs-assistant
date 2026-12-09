@@ -1,0 +1,57 @@
+{"question": "Can a customer still get their money back three weeks after the parcel arrived?", "expected_source": "refund-policy.pdf", "expected_facts": [["30 days", "30-day", "30 jours"]]}
+{"question": "Once the warehouse has the returned item, how long until the customer sees the refund?", "expected_source": "refund-policy.pdf", "expected_facts": [["5 to 7 business days", "5-7 business days", "5 to 7 working days", "5 à 7 jours"]]}
+{"question": "If a customer takes store credit instead of a refund, how much credit do they get?", "expected_source": "refund-policy.pdf", "expected_facts": [["110%"]]}
+{"question": "Un client a pris l'abonnement Trail Pro il y a dix jours et veut être remboursé, c'est possible ?", "expected_source": "refund-policy.pdf", "expected_facts": [["14 jours", "14 days"]]}
+{"question": "Do we pay back the original delivery fees when someone returns an item?", "expected_source": "refund-policy.pdf", "expected_facts": [["defective", "défectueux"]]}
+{"question": "Who needs to approve a refund exception of more than 200 euros?", "expected_source": "refund-policy.pdf", "expected_facts": [["Support Team Lead", "team lead"]]}
+{"question": "How much does express delivery cost?", "expected_source": "shipping-policy.html", "expected_facts": [["9.90"]]}
+{"question": "À partir de quel montant de commande la livraison standard est-elle offerte ?", "expected_source": "shipping-policy.html", "expected_facts": [["60"]]}
+{"question": "A customer got a crushed parcel. How long do they have to tell us?", "expected_source": "shipping-policy.html", "expected_facts": [["48 hours", "48 heures", "48h"]]}
+{"question": "How long is the warranty on an Expedition tent?", "expected_source": "warranty.html", "expected_facts": [["5-year", "5 years", "5 ans", "five years", "five-year"]]}
+{"question": "What do we do with a warranty claim when the product can't be repaired?", "expected_source": "warranty.html", "expected_facts": [["replace", "remplac"]]}
+{"question": "Combien de jours par semaine est-ce que je peux télétravailler ?", "expected_source": "teletravail.docx", "expected_facts": [["deux jours", "2 jours", "two days", "2 days"]]}
+{"question": "C'est combien, l'indemnité pour le travail à la maison ?", "expected_source": "teletravail.docx", "expected_facts": [["30"]]}
+{"question": "J'ai plus d'un an d'ancienneté, est-ce que je peux faire plus de jours de télétravail ?", "expected_source": "teletravail.docx", "expected_facts": [["trois jours", "3 jours", "three days", "3 days"]]}
+{"question": "How many days of paid holiday does a full-time employee get each year?", "expected_source": "conges-payes.md", "expected_facts": [["25"]]}
+{"question": "Combien de jours de RTT avons-nous dans l'année ?", "expected_source": "conges-payes.md", "expected_facts": [["8"]]}
+{"question": "Je veux partir deux semaines en vacances, je dois prévenir combien de temps avant ?", "expected_source": "conges-payes.md", "expected_facts": [["quatre semaines", "4 semaines", "four weeks", "4 weeks"]]}
+{"question": "Can I keep my unused vacation days for next year?", "expected_source": "conges-payes.md", "expected_facts": [["5"], ["31 mars", "31 march", "march 31"]]}
+{"question": "What's the most I can claim for dinner on a business trip?", "expected_source": "expense-policy.pdf", "expected_facts": [["40"]]}
+{"question": "How much can I spend per night on a hotel in London?", "expected_source": "expense-policy.pdf", "expected_facts": [["180"]]}
+{"question": "Si je prends ma voiture perso pour un déplacement pro, on me rembourse combien du kilomètre ?", "expected_source": "expense-policy.pdf", "expected_facts": [["0.42"]]}
+{"question": "How far ahead do I have to book my business travel?", "expected_source": "expense-policy.pdf", "expected_facts": [["14 days", "14 jours", "two weeks"]]}
+{"question": "What's the minimum length for a password?", "expected_source": "security-policy.md", "expected_facts": [["14"]]}
+{"question": "I think I clicked on a phishing link, what should I do?", "expected_source": "security-policy.md", "expected_facts": [["security@nordivia.example"], ["1 hour", "one hour", "une heure", "1 heure", "an hour"]]}
+{"question": "How long do we keep customer invoices?", "expected_source": "data-retention.pdf", "expected_facts": [["10 years", "10 ans", "ten years"]]}
+{"question": "Combien de temps garde-t-on les logs de l'application ?", "expected_source": "data-retention.pdf", "expected_facts": [["12 mois", "12 months"]]}
+{"question": "A customer asked us to erase their personal data. What's our deadline to answer?", "expected_source": "data-retention.pdf", "expected_facts": [["30 days", "30 jours"]]}
+{"question": "How quickly does a Pro subscriber get a first answer from support?", "expected_source": "support-sla.md", "expected_facts": [["4 business hours", "4 hours", "4 heures", "four business hours"]]}
+{"question": "Can customers reach support on a Sunday?", "expected_source": "support-sla.md", "expected_facts": [["saturday", "samedi"]]}
+{"question": "Combien coûte l'abonnement annuel Pro de l'appli Trail ?", "expected_source": "trail-pricing.html", "expected_facts": [["79.99"]]}
+{"question": "Is there a student discount on Trail subscriptions?", "expected_source": "trail-pricing.html", "expected_facts": [["50%"]]}
+{"question": "How many loyalty points do you need for a 10 euro voucher?", "expected_source": "loyalty-program.txt", "expected_facts": [["500"]]}
+{"question": "Au bout de combien de temps les points de fidélité expirent-ils ?", "expected_source": "loyalty-program.txt", "expected_facts": [["24 mois", "24 months"]]}
+{"question": "A customer found the tent they bought from us cheaper at another authorised shop last week. What can we do?", "expected_source": "price-match.docx", "expected_facts": [["difference", "différence"]]}
+{"question": "Do we price match Black Friday deals?", "expected_source": "price-match.docx", "expected_facts": [["exclu", "not eligible", "not covered", "does not apply", "doesn't apply", "not included"]]}
+{"question": "Tous les combien est-ce qu'on change d'ordinateur portable ?", "expected_source": "equipement-it.docx", "expected_facts": [["3 ans", "trois ans", "3 years", "three years"]]}
+{"question": "On m'a volé mon ordinateur de travail, je dois faire quoi ?", "expected_source": "equipement-it.docx", "expected_facts": [["police"], ["48 heures", "48 h", "48 hours"]]}
+{"question": "How many extra paid days off does the second parent get after a birth?", "expected_source": "conge-parental.md", "expected_facts": [["10"]]}
+{"question": "Je reviens de congé parental, est-ce que je peux reprendre à temps partiel ?", "expected_source": "conge-parental.md", "expected_facts": [["80%"]]}
+{"question": "The whole shop is down, what does the on-call engineer have to do?", "expected_source": "incident-runbook.md", "expected_facts": [["incident commander"], ["30 minutes"]]}
+{"question": "When is the postmortem due after a SEV2?", "expected_source": "incident-runbook.md", "expected_facts": [["5 business days", "5 working days", "five business days", "5 jours"]]}
+{"question": "Am I allowed to accept a gift from a supplier?", "expected_source": "gifts-policy.txt", "expected_facts": [["50"]]}
+{"question": "Les formations obligatoires des nouveaux arrivants, c'est à faire en combien de temps ?", "expected_source": "onboarding.docx", "expected_facts": [["30"]]}
+{"question": "Are our shops open on Sundays?", "expected_source": "store-opening-hours.html", "expected_facts": [["christmas", "noël"]]}
+{"question": "À quelle heure ouvrent et ferment les magasins ?", "expected_source": "store-opening-hours.html", "expected_facts": [["10"], ["19h30", "19:30", "7:30", "7.30", "19 h 30"]]}
+{"question": "Who won the 2018 World Cup?", "expected_source": null}
+{"question": "What is the capital of Australia?", "expected_source": null}
+{"question": "Can I bring my dog to the office?", "expected_source": null}
+{"question": "Quel est le salaire moyen d'un développeur chez Nordivia ?", "expected_source": null}
+{"question": "How do I descale the coffee machine on the third floor?", "expected_source": null}
+{"question": "Quelle est la recette de la tarte tatin ?", "expected_source": null}
+{"question": "What is Nordivia's share price today?", "expected_source": null}
+{"question": "Qui est le PDG de Nordivia ?", "expected_source": null}
+{"question": "What's the guest Wi-Fi password?", "expected_source": null}
+{"question": "Comment déclarer mes impôts sur le revenu ?", "expected_source": null}
+{"question": "What is the dress code for the company's annual party?", "expected_source": null}
+{"question": "Quel est le budget marketing prévu pour 2027 ?", "expected_source": null}

@@ -7,7 +7,6 @@ sans session ouverte, pour que la connexion ne reste pas prise pendant que le mo
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
-from pathlib import PurePosixPath
 
 from sqlalchemy.orm import Session
 
@@ -46,7 +45,14 @@ class Done:
 Event = Token | Done
 
 
-def retrieve(session: Session, embedder: Embedder, question: str, k: int = 6) -> list[SearchHit]:
+# Nombre de passages donnés au modèle : assez pour une réponse qui croise deux sections,
+# assez peu pour que le contexte reste court pour un modèle 7B.
+ANSWER_K = 6
+
+
+def retrieve(
+    session: Session, embedder: Embedder, question: str, k: int = ANSWER_K
+) -> list[SearchHit]:
     return search(session, embedder, question, k=k)
 
 
@@ -56,7 +62,7 @@ def _citation(n: int, hit: SearchHit) -> Citation:
         chunk_id=hit.chunk_id,
         document_id=hit.document_id,
         document_title=hit.document_title,
-        filename=PurePosixPath(hit.source).name,
+        filename=hit.filename,
         page=hit.page,
         section=hit.section,
         location=hit.location,
