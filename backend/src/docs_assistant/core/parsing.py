@@ -5,6 +5,7 @@ citations puissent dire d'où vient un passage.
 """
 
 import re
+import zipfile
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -34,6 +35,10 @@ class ParsedDocument:
     @property
     def text(self) -> str:
         return "\n\n".join(b.text for b in self.blocks)
+
+
+class DocumentTooLargeError(ValueError):
+    """Document refusé parce qu'il dépasse une limite de taille."""
 
 
 class UnsupportedFormatError(ValueError):
@@ -119,7 +124,25 @@ def parse_pdf(path: Path) -> ParsedDocument:
     return ParsedDocument(title, tuple(blocks))
 
 
+# Un DOCX est une archive zip : quelques centaines de Ko peuvent se décompresser en
+# centaines de Mo de XML (bombe de décompression). La taille déclarée de chaque membre
+# borne aussi la lecture : zipfile ne rend jamais plus d'octets que cette taille.
+MAX_DOCX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
+
+
+def _check_docx_archive(path: Path) -> None:
+    try:
+        with zipfile.ZipFile(path) as archive:
+            inflated = sum(member.file_size for member in archive.infolist())
+    except zipfile.BadZipFile:
+        return  # python-docx refusera le fichier avec son propre message
+    if inflated > MAX_DOCX_UNCOMPRESSED_BYTES:
+        limit_mb = MAX_DOCX_UNCOMPRESSED_BYTES // (1024 * 1024)
+        raise DocumentTooLargeError(f"DOCX trop gros une fois décompressé (max {limit_mb} Mo)")
+
+
 def parse_docx(path: Path) -> ParsedDocument:
+    _check_docx_archive(path)
     doc = DocxDocument(str(path))
     title = doc.core_properties.title or ""
     section: str | None = None

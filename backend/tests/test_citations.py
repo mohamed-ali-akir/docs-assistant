@@ -73,7 +73,8 @@ def test_prompt_numbers_sources_and_keeps_the_question() -> None:
     passages = [Passage(1, "Refund Policy", "page 2, Refunds", "Within 30 days.")]
     messages = build_messages("What's our refund policy?", passages)
     assert messages[0]["role"] == "system"
-    assert "[1] Refund Policy (page 2, Refunds)\nWithin 30 days." in messages[1]["content"]
+    source = "<source n=1> Refund Policy (page 2, Refunds)\nWithin 30 days.\n</source>"
+    assert source in messages[1]["content"]
     assert "Question: What's our refund policy?" in messages[1]["content"]
     assert messages[1]["content"].endswith("Answer in English.")
 

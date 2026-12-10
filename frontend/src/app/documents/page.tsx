@@ -9,6 +9,7 @@ import {
   type DocumentPage,
   type UploadResult,
 } from "@/lib/api";
+import { formatSize } from "@/lib/format";
 
 const PAGE_SIZE = 20;
 
@@ -19,10 +20,6 @@ const OUTCOME_LABEL: Record<UploadResult["outcome"], string> = {
   duplicate: "doublon d'un document existant, ignoré",
   failed: "échec",
 };
-
-function formatSize(bytes: number): string {
-  return bytes < 1024 ? `${bytes} o` : `${(bytes / 1024).toFixed(1)} Ko`;
-}
 
 export default function DocumentsPage() {
   const [query, setQuery] = useState("");

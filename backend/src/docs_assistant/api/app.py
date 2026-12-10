@@ -11,34 +11,43 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from docs_assistant.api.guards import BodySizeLimit, TrustedOriginForWrites
 from docs_assistant.config import get_settings
-from docs_assistant.core.parsing import SUPPORTED_SUFFIXES
+from docs_assistant.core.parsing import SUPPORTED_SUFFIXES, DocumentTooLargeError
 from docs_assistant.providers.embeddings import EmbeddingError
 from docs_assistant.providers.factory import get_embedder, get_llm
 from docs_assistant.providers.llm import LLMError
 from docs_assistant.providers.ollama import ollama_status
 from docs_assistant.services.answering import Done, Event, Token, generate, retrieve
-from docs_assistant.services.ingestion import Outcome, ingest_file, sha256
+from docs_assistant.services.ingestion import EmptyDocumentError, Outcome, ingest_file, sha256
 from docs_assistant.storage.db import database_status, get_session, session_factory
 from docs_assistant.storage.models import Chunk, Document
 
 app = FastAPI(title="DocsAssistant", version="0.1.0")
+# Marge d'un Mo au-dessus de la taille d'un fichier : enveloppe multipart et en-têtes.
+app.add_middleware(
+    BodySizeLimit, max_bytes=lambda: (get_settings().max_upload_mb + 1) * 1024 * 1024
+)
+app.add_middleware(TrustedOriginForWrites, allowed=lambda: get_settings().cors_origins)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=get_settings().cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 SessionDep = Annotated[Session, Depends(get_session)]
 logger = logging.getLogger(__name__)
+
+# Message montré à l'utilisateur quand Ollama ne répond pas ; le détail va dans les journaux.
+UNAVAILABLE = "Le service est momentanément saturé ou indisponible. Réessayez dans une minute."
 
 
 class Health(BaseModel):
@@ -73,8 +82,9 @@ def _event_stream(events: Iterator[Event]) -> Iterator[str]:
                 yield _sse("token", {"text": event.text})
             elif isinstance(event, Done):
                 yield _sse("done", asdict(event))
-    except LLMError as exc:
-        yield _sse("error", {"message": f"Le modèle ne répond pas : {exc}"})
+    except LLMError:
+        logger.exception("le modèle de génération ne répond pas")
+        yield _sse("error", {"message": "Le service de réponse est saturé ou indisponible."})
     except Exception:
         # La réponse HTTP est déjà partie (200) : on ne peut plus que prévenir le client.
         logger.exception("échec pendant la génération")
@@ -92,7 +102,8 @@ def chat(request: ChatRequest) -> StreamingResponse:
         with session_factory()() as session:
             hits = retrieve(session, get_embedder(), question)
     except EmbeddingError as exc:
-        raise HTTPException(503, f"Recherche indisponible : {exc}") from exc
+        logger.exception("recherche impossible")
+        raise HTTPException(503, UNAVAILABLE) from exc
     return StreamingResponse(
         _event_stream(generate(question, hits, get_llm())),
         media_type="text/event-stream",
@@ -120,7 +131,10 @@ class DocumentPage(BaseModel):
 
 @app.get("/documents")
 def list_documents(
-    session: SessionDep, q: str = "", limit: int = 50, offset: int = 0
+    session: SessionDep,
+    q: str = "",
+    limit: int = 50,
+    offset: Annotated[int, Query(ge=0, le=1_000_000_000)] = 0,
 ) -> DocumentPage:
     limit = max(1, min(limit, 200))
     chunk_count = (
@@ -132,7 +146,7 @@ def list_documents(
         escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         condition = Document.title.ilike(f"%{escaped}%", escape="\\")
         query, total_query = query.where(condition), total_query.where(condition)
-    rows = session.execute(query.order_by(Document.title).limit(limit).offset(max(0, offset))).all()
+    rows = session.execute(query.order_by(Document.title).limit(limit).offset(offset)).all()
     return DocumentPage(
         total=session.scalar(total_query) or 0,
         items=[
@@ -197,7 +211,10 @@ def get_chunk(chunk_id: uuid.UUID, session: SessionDep) -> ChunkOut:
             title=doc.title,
             filename=Path(doc.source).name,
             fmt=doc.fmt,
-            chunk_count=len(doc.chunks),
+            chunk_count=session.scalar(
+                select(func.count(Chunk.id)).where(Chunk.document_id == doc.id)
+            )
+            or 0,
             size_bytes=doc.size_bytes,
             updated_at=doc.updated_at,
         ),
@@ -219,9 +236,8 @@ def _safe_filename(name: str) -> str:
 @app.post("/documents", status_code=201)
 def upload_document(file: UploadFile, request: Request, session: SessionDep) -> UploadResult:
     settings = get_settings()
-    # Refus avant lecture quand le client annonce déjà une taille trop grande.
-    # (Starlette a pu écrire le corps dans un fichier temporaire : en production, le
-    # proxy limite aussi la taille des requêtes.)
+    # Le corps est déjà borné par BodySizeLimit ; ce refus évite de parser un envoi annoncé
+    # trop gros.
     announced = int(request.headers.get("content-length") or 0)
     if announced > (settings.max_upload_mb + 1) * 1024 * 1024:
         raise HTTPException(413, f"fichier trop gros (max {settings.max_upload_mb} Mo)")
@@ -244,7 +260,14 @@ def upload_document(file: UploadFile, request: Request, session: SessionDep) -> 
             outcome, chunks = ingest_file(session, staged, target.as_posix(), get_embedder())
         except EmbeddingError as exc:
             session.rollback()
-            raise HTTPException(503, f"Indexation indisponible : {exc}") from exc
+            logger.exception("indexation impossible")
+            raise HTTPException(503, UNAVAILABLE) from exc
+        except DocumentTooLargeError as exc:
+            session.rollback()
+            raise HTTPException(413, f"document trop volumineux : {exc}") from exc
+        except EmptyDocumentError as exc:
+            session.rollback()
+            raise HTTPException(422, f"{exc} (PDF scanné ou fichier vide ?)") from exc
         except Exception as exc:
             session.rollback()
             raise HTTPException(422, f"fichier illisible : {type(exc).__name__}") from exc

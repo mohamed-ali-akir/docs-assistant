@@ -21,7 +21,7 @@ Assistant qui répond aux questions sur les documents internes d'une entreprise 
 | Couche | Outil |
 |---|---|
 | LLM et embeddings | Ollama 0.40 : `qwen2.5:7b`, `bge-m3` (1024 dimensions) |
-| Base vectorielle | PostgreSQL 17 + pgvector 0.5 (Docker) |
+| Base vectorielle | PostgreSQL 17 + pgvector 1.0 (Docker) |
 | Backend | Python 3.12, FastAPI 0.166, SQLAlchemy 2.1, Alembic, uv |
 | Parsing | pypdf, python-docx, BeautifulSoup |
 | Front | Next.js 16, React 19, Tailwind CSS 4 |

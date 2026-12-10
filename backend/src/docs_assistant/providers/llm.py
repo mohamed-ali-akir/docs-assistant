@@ -70,7 +70,7 @@ class FakeLLM:
     def stream(self, messages: list[dict[str, str]]) -> Iterator[str]:
         user = messages[-1]["content"]
         sources_part, _, question = user.rpartition("Question:")
-        sources = re.findall(r"\[(\d+)\] [^\n]*\n([^\n]+)", sources_part)
+        sources = re.findall(r"<source n=(\d+)> [^\n]*\n([^\n]+)", sources_part)
         wanted = _words(question)
         best = max(sources, key=lambda s: len(wanted & _words(s[1])), default=None)
         if best is None or not wanted & _words(best[1]):
