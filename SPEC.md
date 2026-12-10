@@ -108,7 +108,7 @@ Exclu (pour l'instant) :
 - **Recherche plein texte pondérée par l'IDF** : `ts_rank_cd` ne connaît pas la rareté des mots ; avec une requête en OU, les passages qui répètent un mot courant passaient devant celui qui contient le mot rare. Le score est la somme des IDF (BM25) des mots trouvés ; hit@5 est passé de 0,87 à 0,98 sur le banc. Alternative écartée : `pg_search` (ParadeDB), une dépendance de plus.
 - **Évaluation par nom de fichier** : le jeu de référence désigne le document attendu par son nom. Un fichier déposé avec le même nom compterait comme le bon document ; acceptable pour un corpus de démonstration sans doublon de nom.
 - **Pas de LangChain ni LlamaIndex** : le but est d'apprendre ce que ces frameworks cachent (découpage, embeddings, recherche, prompt, citations). Chaque brique est écrite à la main, en peu de lignes ; APPRENDRE.md indique l'équivalent LangChain pour l'entretien.
-- **Ollama pour le LLM et les embeddings** : gratuit, local, aucune donnée ne sort. `bge-m3` est multilingue (questions en français ou en anglais sur des documents dans l'une ou l'autre langue).
+- **Ollama pour le LLM et les embeddings** : gratuit, local, aucune donnée ne sort. `bge-m3` est multilingue : une question en français peut retrouver un document anglais par les vecteurs. Le plein texte, lui, est configuré en anglais seulement (voir AUDIT.md).
 - **Recherche hybride + RRF** : les embeddings seuls ratent les termes exacts (numéros de procédure, noms de produit) ; le plein texte seul rate les reformulations. RRF combine les deux sans calibrer de scores.
 - **Postgres + pgvector plutôt qu'une base vectorielle dédiée** : une seule base pour les métadonnées et les vecteurs, transactions, jointures ; c'est la stack la plus courante en entreprise.
 - **Corpus fictif généré par script** : aucune donnée réelle d'entreprise ; les faits des documents clés sont connus, ce qui rend l'évaluation possible.
@@ -121,3 +121,42 @@ Exclu (pour l'instant) :
 
 - « Se connecte à une base de données » : l'assistant lit des fichiers (upload ou dossier) et stocke tout dans Postgres. Un connecteur vers une base métier existante n'est pas prévu, car le cas décrit (politique de remboursement) vit dans des documents.
 - Ajout d'un banc d'évaluation : non demandé, mais c'est la compétence la plus regardée en entretien RAG, et c'est la seule façon de prouver que le système répond juste.
+
+---
+
+# v2 — Audit de commercialisation
+
+## Objectif
+
+Répondre honnêtement à « l'application est-elle prête à être vendue ? », relever toutes les limites et les affirmations trompeuses, et dire comment corriger chacune. Corriger tout de suite celles qui sont sûres et rapides.
+
+## Définition de « terminé »
+
+1. `AUDIT.md` à la racine : un verdict, puis chaque constat avec sa gravité, le modèle de vente concerné (SaaS, installé chez le client, les deux), une preuve (fichier:ligne ou commande et sa sortie), la correction proposée et son effort.
+2. Chaque constat a été vérifié dans le code ou sur le produit réel avant d'être écrit ; les constats non confirmés sont retirés.
+3. Les corrections marquées « sûres » sont faites, chacune avec un test qui échoue avant et passe après.
+4. `bash scripts/check.sh` renvoie 0 et la CI est verte sur la PR.
+
+## Jalons
+
+### A1 — Audit parallèle
+- Livrable : trois rapports indépendants (sécurité et conformité ; qualité RAG et honnêteté des affirmations ; exploitation et produit).
+- Preuve : sondes sur l'API réelle (requêtes, temps de réponse), audit des dépendances.
+- Effort conseillé : high (sécurité)
+
+### A2 — Rapport `AUDIT.md`
+- Livrable : constats vérifiés, dédupliqués, classés ; plan de route vers une version vendable.
+- Dépend de : A1
+
+### A3 — Corrections sûres
+- Livrable : correctifs testés des constats « sûrs », marqués corrigés dans `AUDIT.md`.
+- Dépend de : A2
+
+### A4 — Relecture et fusion
+- Livrable : relecture neuve, PR, CI verte, merge ; section APPRENDRE.
+- Dépend de : A3
+
+## Décisions prises (v2)
+
+- Modèle de vente non tranché : chaque constat indique s'il concerne le SaaS, l'installation chez le client, ou les deux.
+- Seules les corrections sûres et locales sont faites (pas d'authentification complète, pas de nouvelle dépendance lourde) : les gros chantiers restent dans le plan de route.

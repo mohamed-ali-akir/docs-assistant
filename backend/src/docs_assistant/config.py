@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     upload_dir: Path = Path(__file__).resolve().parents[3] / "data" / "uploads"
     max_upload_mb: int = 25
 
+    # Origines du front autorisées (CORS, et seules pages web qui peuvent écrire) ;
+    # en production : DA_CORS_ORIGINS='["https://docs.exemple.fr"]'.
+    cors_origins: list[str] = ["http://localhost:3000"]
+
     # "ollama" en usage réel, "fake" pour les tests et la CI (déterministe, sans GPU).
     provider: str = "ollama"
 

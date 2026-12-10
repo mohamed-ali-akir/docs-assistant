@@ -2,7 +2,7 @@
 
 import uuid
 
-from sqlalchemy import Float, case, cast, func, literal, select
+from sqlalchemy import Float, case, cast, func, literal, select, text
 from sqlalchemy.dialects.postgresql import TSQUERY
 from sqlalchemy.orm import Session
 
@@ -22,6 +22,24 @@ def _quote_lexeme(lexeme: str) -> str:
     return f"'{escaped}'"
 
 
+# Chaque lexème coûte un comptage sur toute la table : une question de 1 000 caractères en
+# donnerait près de 200. Au-delà de 32 mots distincts, les suivants n'apportent presque rien.
+MAX_QUERY_LEXEMES = 32
+
+
+def query_lexemes(session: Session, query: str) -> list[str]:
+    """Lexèmes distincts de la question, racinisés par Postgres (« expenses » -> « expens »),
+    dans l'ordre de leur première apparition (un tsvector les range par ordre alphabétique)."""
+    lexemes = session.scalars(
+        text(
+            "SELECT lexeme FROM unnest(to_tsvector('english', :query))"
+            " ORDER BY positions[1] LIMIT :limit"
+        ),
+        {"query": query, "limit": MAX_QUERY_LEXEMES},
+    ).all()
+    return list(lexemes)
+
+
 def keyword_search(session: Session, query: str, limit: int) -> list[uuid.UUID]:
     """Passages qui contiennent les mots de la question, classés par la somme des IDF
     des mots trouvés, puis par ts_rank_cd à égalité.
@@ -30,10 +48,7 @@ def keyword_search(session: Session, query: str, limit: int) -> list[uuid.UUID]:
     tous ses mots dans un même passage. L'IDF (voir core/lexical.py) fait passer le
     passage qui contient le mot rare devant ceux qui répètent les mots courants.
     """
-    # Lexèmes de la question, racinisés une fois par Postgres (« expenses » -> « expens »).
-    lexemes = session.scalars(
-        select(func.unnest(func.tsvector_to_array(func.to_tsvector("english", query))))
-    ).all()
+    lexemes = query_lexemes(session, query)
     if not lexemes:
         return []
     # Chaque lexème est cité ('...') puis converti tel quel en tsquery : pas de seconde

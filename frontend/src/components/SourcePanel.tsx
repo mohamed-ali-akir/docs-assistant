@@ -4,7 +4,7 @@ import { documentFileUrl, type Citation } from "@/lib/api";
 
 type Props = { citation: Citation | null; onClose: () => void };
 
-/** Panneau latéral : d'où vient exactement l'information citée. */
+/** Panneau latéral : le passage cité, pour que l'utilisateur vérifie la réponse. */
 export function SourcePanel({ citation, onClose }: Props) {
   if (!citation) {
     return (

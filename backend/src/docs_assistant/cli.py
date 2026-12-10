@@ -1,5 +1,6 @@
 """Ligne de commande : docs-assistant --help."""
 
+import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
@@ -14,7 +15,7 @@ from docs_assistant.providers.embeddings import EmbeddingError
 from docs_assistant.providers.factory import get_embedder, get_llm
 from docs_assistant.providers.llm import LLMError
 from docs_assistant.services.evaluation import evaluate, load_reference
-from docs_assistant.services.ingestion import ingest_folder
+from docs_assistant.services.ingestion import delete_document, ingest_folder
 from docs_assistant.services.retrieval import search as hybrid_search
 from docs_assistant.storage.db import session_factory
 
@@ -56,6 +57,19 @@ def ingest(folder: Path) -> None:
         print(f"  échec : {error}")
     if report.errors:
         raise typer.Exit(1)
+
+
+@app.command()
+def delete(document_id: uuid.UUID) -> None:
+    """Efface un document et ses passages (identifiant visible dans GET /documents)."""
+    with session_factory()() as session:
+        deleted = delete_document(session, document_id, get_settings().upload_dir)
+    if deleted is None:
+        print(f"Aucun document {document_id}")
+        raise typer.Exit(1)
+    print(f"Document effacé : {deleted.title}")
+    if deleted.leftover_file is not None:
+        print(f"Fichier resté sur le disque, à effacer à la main : {deleted.leftover_file}")
 
 
 @app.command()

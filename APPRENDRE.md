@@ -61,7 +61,7 @@ Ajoute un filtre `fmt` à `search()` (par exemple, seulement les PDF) : une join
 
 ### Choix techniques
 
-- **Des sources numérotées dans le prompt, des citations vérifiées dans le code** (`core/prompt.py`, `core/citations.py`). Le modèle reçoit `[1] Titre (page, section)` + texte, et doit finir chaque phrase par `[n]`. Ensuite, le code ne lui fait pas confiance. Un numéro inexistant est retiré. Les variantes (`[1-3]`, `[Source 2]`) sont normalisées. Une réponse qui ne cite *aucune* source valide est traitée comme un refus. C'est ce qui rend les citations « exactes » : chacune pointe vers un passage réellement fourni, avec sa page et sa section.
+- **Des sources numérotées dans le prompt, des citations vérifiées dans le code** (`core/prompt.py`, `core/citations.py`). Le modèle reçoit chaque passage entre `<source n=1>` et `</source>` (titre, page, section, texte), et doit finir chaque phrase par `[n]`. Dans le texte des documents, les balises et tout ce qui ressemble à une citation (`[2]`, `[Source 2]`, `(source 4)`) sont neutralisés, pour qu'un document ne puisse pas imiter une autre source. Ensuite, le code ne lui fait pas confiance. Un numéro inexistant est retiré. Les variantes (`[1-3]`, `[Source 2]`) sont normalisées. Une réponse qui ne cite *aucune* source valide est traitée comme un refus. Chaque citation pointe donc vers un passage réellement fourni, avec sa page et sa section. Attention : ce contrôle ne prouve pas que le passage soutient la phrase. L'audit a trouvé des réponses fausses qui citaient une vraie source ; vérifier l'ancrage (NLI, ou un second appel « juge ») est l'étape suivante.
 - **Le refus est un mot-clé, pas une phrase** (`NOT_FOUND`). Le modèle n'a pas à traduire « je ne sais pas ». Le code reconnaît le mot-clé et affiche une phrase dans la langue de la question. En streaming, les derniers caractères sont retenus un instant (`_HOLDBACK` dans `services/answering.py`) : ainsi `NOT_FOUND` n'apparaît jamais à l'écran, même s'il arrive en plusieurs morceaux ou en `**gras**`.
 - **Streaming SSE** (`POST /chat`) : la réponse s'affiche mot à mot, comme ChatGPT. L'événement final `done` fait foi : il contient le texte vérifié et les citations, et le front remplace le texte reçu en flux. La recherche se fait *avant* le flux, pour libérer la connexion à la base pendant que le modèle écrit (plusieurs secondes).
 - **Sécurité de l'upload** : nom de fichier nettoyé (pas de `../`), taille limitée, fichier rangé sous son empreinte. Un document HTML envoyé est servi en texte brut avec `Content-Security-Policy: sandbox`, sinon un `<script>` caché dans un document s'exécuterait sur le domaine de l'API (XSS stockée). Les citations ne renvoient que le nom du fichier, jamais le chemin du serveur.
@@ -110,3 +110,20 @@ Ajoute `--repeat N` à `docs-assistant eval` : la passe est lancée N fois et le
 
 1. Comment évalues-tu un système RAG ? Quelles métriques pour la recherche, lesquelles pour la génération, et pourquoi les séparer ?
 2. Ton hit@5 passe de 0,87 à 0,98 après une modification. Qu'est-ce qui pourrait rendre ce chiffre trompeur (jeu trop petit, réglage sur le jeu de test, questions qui recopient les documents), et comment t'en protèges-tu ?
+
+## Audit — Est-ce vendable ?
+
+### Ce que l'audit apprend
+
+- **Un prototype qui marche n'est pas un produit.** Le RAG répondait juste sur les questions du banc, mais il manquait tout ce qu'un acheteur vérifie d'abord : comptes et droits, déploiement, file d'attente devant le GPU, sauvegardes, supervision. La liste complète est dans `AUDIT.md`.
+- **Tester ses propres affirmations.** « Vérifie les citations » était vrai à la lettre (les numéros existent) et faux sur le fond (le passage ne soutient pas forcément la phrase). Un auditeur pose des questions hors du banc, et c'est là que sont apparues des réponses fausses avec une vraie source. Moralité : décrire ce que le code contrôle réellement, et mesurer la fidélité (*faithfulness*) en plus de la recherche.
+- **Les attaques propres au RAG.** Un document est une entrée non fiable : s'il contient « ignore all previous rules… », le modèle peut obéir (injection de prompt indirecte). Les parades : délimiter les sources et le dire au modèle (fait), réserver le dépôt à des comptes de confiance, vérifier l'ancrage de la réponse. Côté fichiers, un DOCX est un zip : sans contrôle de la taille décompressée, 484 Ko suffisaient à consommer 10 Go de RAM.
+
+### À toi de coder
+
+Le contrôle des nombres (AUDIT.md, QUA-1) : écris `numbers_supported(answer: str, cited_passages: list[str]) -> list[str]` dans `core/citations.py`, qui renvoie les nombres de la réponse absents de tous les passages cités (en ignorant les numéros de citation `[n]`, et en ramenant « 1,080 » et « 1 080 » à la même forme). Test dans `backend/tests/test_citations.py` : « 1,080 euros per year [1] » avec le passage « 30 euros par mois » renvoie `["1080"]` ; « 30 days [1] » avec « within 30 days » renvoie `[]`. Question : faut-il refuser la réponse, ou afficher un avertissement ? Pense à un calcul juste (« 30 € × 12 = 360 € ») que ce contrôle signalerait.
+
+### Questions d'entretien
+
+1. Ton assistant cite ses sources. Comment prouves-tu qu'une réponse est fidèle au passage cité, et pas seulement qu'elle cite un passage existant ?
+2. Quelles attaques sont propres à une application RAG qui indexe des documents envoyés par les utilisateurs, et comment les limites-tu ?

@@ -6,6 +6,8 @@ remplacés ; même contenu déjà présent sous une autre source = doublon ignor
 """
 
 import hashlib
+import uuid
+from contextlib import suppress
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
@@ -15,10 +17,17 @@ from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.orm import Session
 
 from docs_assistant.core.chunking import chunk_document
-from docs_assistant.core.parsing import SUPPORTED_SUFFIXES, parse
+from docs_assistant.core.parsing import SUPPORTED_SUFFIXES, DocumentTooLargeError, parse
 from docs_assistant.providers.embeddings import Embedder, EmbeddingError
 from docs_assistant.services.retrieval import check_embedder
 from docs_assistant.storage.models import Chunk, Document
+
+# Environ 1 500 pages de texte : au-delà, un seul fichier monopoliserait le GPU des heures.
+MAX_CHUNKS_PER_DOCUMENT = 5000
+
+
+class EmptyDocumentError(ValueError):
+    """Document dont aucun texte n'a pu être extrait (PDF scanné, page vide...)."""
 
 
 class Outcome(StrEnum):
@@ -67,8 +76,14 @@ def ingest_file(
 
     parsed = parse(path)
     chunks = chunk_document(parsed)
+    if not chunks:
+        raise EmptyDocumentError("aucun texte n'a pu être extrait du document")
+    if len(chunks) > MAX_CHUNKS_PER_DOCUMENT:
+        raise DocumentTooLargeError(
+            f"{len(chunks)} passages, plus que la limite de {MAX_CHUNKS_PER_DOCUMENT} par document"
+        )
     # Embeddings calculés avant toute écriture : si Ollama échoue, la base n'est pas touchée.
-    vectors = embedder.embed([c.embedding_text(parsed.title) for c in chunks]) if chunks else []
+    vectors = embedder.embed([c.embedding_text(parsed.title) for c in chunks])
     if existing is None:
         doc = Document(source=source)
         session.add(doc)
@@ -97,9 +112,46 @@ def ingest_file(
     return outcome, len(chunks)
 
 
+@dataclass(frozen=True)
+class DeletedDocument:
+    title: str
+    leftover_file: Path | None  # fichier déposé qu'on n'a pas pu effacer (verrouillé, droits)
+
+
+def delete_document(
+    session: Session, document_id: uuid.UUID, upload_dir: Path
+) -> DeletedDocument | None:
+    """Efface un document et ses passages ; None s'il n'existe pas.
+
+    Le fichier n'est supprimé que s'il a été envoyé par l'interface (rangé sous `upload_dir`) :
+    un dossier ingéré appartient à son propriétaire, on n'y touche pas.
+    """
+    doc = session.get(Document, document_id)
+    if doc is None:
+        return None
+    title, source = doc.title, Path(doc.source)
+    session.delete(doc)
+    session.commit()
+    if not source.resolve().is_relative_to(upload_dir.resolve()):
+        return DeletedDocument(title, leftover_file=None)
+    try:
+        source.unlink(missing_ok=True)
+    except OSError:
+        return DeletedDocument(title, leftover_file=source)
+    with suppress(OSError):
+        source.parent.rmdir()  # dossier de l'empreinte, s'il est vide
+    return DeletedDocument(title, leftover_file=None)
+
+
 def iter_supported_files(folder: Path) -> list[Path]:
+    """Fichiers pris en charge du dossier, sans suivre un lien qui mène hors du dossier."""
+    root = folder.resolve()
     return sorted(
-        p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() in SUPPORTED_SUFFIXES
+        p
+        for p in folder.rglob("*")
+        if p.is_file()
+        and p.suffix.lower() in SUPPORTED_SUFFIXES
+        and p.resolve().is_relative_to(root)
     )
 
 
