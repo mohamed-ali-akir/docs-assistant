@@ -67,10 +67,19 @@ export default function ChatPage() {
       update(id, { result });
       if (result.citations.length) setSelected({ turn: id, n: result.citations[0].n });
     } catch (err) {
-      update(id, { error: err instanceof Error ? err.message : String(err) });
+      if (err instanceof DOMException && err.name === "AbortError") {
+        update(id, { error: "Génération interrompue." });
+      } else {
+        update(id, { error: err instanceof Error ? err.message : String(err) });
+      }
     } finally {
+      inFlight.current = null;
       setBusy(false);
     }
+  }
+
+  function stop() {
+    inFlight.current?.abort();
   }
 
   const selectedTurn = turns.find((t) => t.id === selected?.turn);
@@ -177,17 +186,33 @@ export default function ChatPage() {
             aria-label="Question"
             className="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none focus:border-indigo-500"
           />
-          <button
-            type="submit"
-            disabled={busy || !question.trim()}
-            className="rounded-xl bg-indigo-600 px-5 font-medium text-white disabled:opacity-40"
-          >
-            {busy ? "…" : "Envoyer"}
-          </button>
+          {busy ? (
+            <button
+              type="button"
+              onClick={stop}
+              className="rounded-xl border border-slate-300 bg-white px-5 font-medium text-slate-700 hover:bg-slate-100"
+            >
+              Arrêter
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={!question.trim()}
+              className="rounded-xl bg-indigo-600 px-5 font-medium text-white disabled:opacity-40"
+            >
+              Envoyer
+            </button>
+          )}
         </form>
       </section>
 
-      <div className="lg:sticky lg:top-6 lg:self-start">
+      <div
+        className={
+          selectedCitation
+            ? "fixed inset-x-0 bottom-0 z-30 max-h-[65vh] overflow-y-auto bg-slate-50/95 p-4 shadow-2xl backdrop-blur lg:static lg:max-h-none lg:overflow-visible lg:bg-transparent lg:p-0 lg:shadow-none lg:sticky lg:top-6 lg:self-start"
+            : "hidden lg:block lg:sticky lg:top-6 lg:self-start"
+        }
+      >
         <SourcePanel citation={selectedCitation} onClose={() => setSelected(null)} />
       </div>
     </div>

@@ -1,5 +1,6 @@
 """Ligne de commande : docs-assistant --help."""
 
+import subprocess
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -31,15 +32,30 @@ DEFAULT_REFERENCE = _BACKEND / "eval" / "jeu_reference.jsonl"
 DEFAULT_REPORT = _BACKEND.parent / "eval" / "rapport.md"
 DEFAULT_ABLATION = _BACKEND.parent / "eval" / "ablation.md"
 
+
+def _git_commit() -> str:
+    try:
+        out = subprocess.check_output(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=_BACKEND.parent,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=2,
+        )
+        return out.strip() or "inconnu"
+    except (OSError, subprocess.SubprocessError):
+        return "inconnu"
+
+
 app = typer.Typer(
     no_args_is_help=True, help="DocsAssistant : RAG sur les documents d'une entreprise."
 )
 
 
 @app.command()
-def serve(port: int = 8000, reload: bool = False) -> None:
-    """Lance l'API sur http://localhost:<port>."""
-    uvicorn.run("docs_assistant.api.app:app", port=port, reload=reload)
+def serve(host: str = "127.0.0.1", port: int = 8000, reload: bool = False) -> None:
+    """Lance l'API sur http://<host>:<port>."""
+    uvicorn.run("docs_assistant.api.app:app", host=host, port=port, reload=reload)
 
 
 @app.callback()
@@ -135,8 +151,10 @@ def eval_command(
         raise typer.Exit(1) from exc
 
     settings = get_settings()
+    commit = _git_commit()
     context = [
         ("Date", datetime.now().strftime("%Y-%m-%d %H:%M")),
+        ("Commit", commit),
         ("Mode", "recherche seule" if retrieval_only else "recherche et réponse"),
         ("Fournisseur", settings.provider),
         ("Embeddings", settings.embedding_model),

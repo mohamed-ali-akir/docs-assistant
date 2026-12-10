@@ -277,8 +277,8 @@ def unsupported_numbers(answer: str, passages: Mapping[int, str]) -> list[str]:
 
 @dataclass(frozen=True)
 class AnswerWarning:
-    kind: Literal["number", "uncited", "contact"]
-    detail: str  # le nombre, la phrase, ou le nombre de contacts masqués
+    kind: Literal["number", "uncited", "contact", "blocked"]
+    detail: str  # le nombre, la phrase, le nombre de contacts masqués, ou la raison du blocage
 
 
 def review_answer(

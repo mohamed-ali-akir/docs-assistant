@@ -3,7 +3,7 @@
 import { SseParser } from "./sse";
 import type { AnswerWarning } from "./warnings";
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "/api/proxy";
 
 export type Citation = {
   n: number;
@@ -99,6 +99,12 @@ export async function uploadDocument(file: File): Promise<UploadResult> {
   const body = new FormData();
   body.append("file", file);
   const response = await fetch(`${API_URL}/documents`, { method: "POST", body });
+  if (!response.ok) throw new Error(await errorMessage(response));
+  return response.json();
+}
+
+export async function deleteDocument(documentId: string): Promise<{ id: string; title: string; deleted: boolean }> {
+  const response = await fetch(`${API_URL}/documents/${documentId}`, { method: "DELETE" });
   if (!response.ok) throw new Error(await errorMessage(response));
   return response.json();
 }

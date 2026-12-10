@@ -1,6 +1,6 @@
 [project]
 name = "docs-assistant"
-version = "0.1.0"
+version = "0.2.0"
 description = "Assistant RAG qui répond aux questions sur les documents d'une entreprise, avec citations."
 requires-python = ">=3.12"
 dependencies = [
@@ -25,6 +25,7 @@ docs-assistant = "docs_assistant.cli:app"
 [dependency-groups]
 dev = [
     "pytest>=8.3",
+    "pytest-cov>=6.0",
     "ruff>=0.8",
     "mypy>=1.13",
     "import-linter>=2.1",
@@ -68,11 +69,17 @@ markers = [
     "db: needs the Postgres database (docker compose up -d db)",
     "ollama: needs a running Ollama with the configured models",
 ]
-addopts = "-m 'not ollama'"
+addopts = "-m 'not ollama' --cov=docs_assistant --cov-fail-under=90"
 filterwarnings = [
     "error",
     "ignore:Using `httpx` with `starlette.testclient`",
 ]
+
+[tool.coverage.run]
+source = ["src/docs_assistant"]
+
+[tool.coverage.report]
+fail_under = 90
 
 [tool.importlinter]
 root_package = "docs_assistant"

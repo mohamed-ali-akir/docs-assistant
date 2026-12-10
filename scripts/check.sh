@@ -10,12 +10,23 @@ if [[ "$cible" == "all" || "$cible" == "backend" ]]; then
   echo "== backend"
   (
     cd backend
-    command -v uv >/dev/null || uv() { python -m uv "$@"; }
-    uv run ruff check . ../scripts
-    uv run ruff format --check . ../scripts
-    uv run mypy src tests scripts ../scripts
-    uv run lint-imports
-    uv run pytest -q
+    if command -v uv >/dev/null 2>&1; then
+      run() { uv run "$@"; }
+    elif python -m uv --version >/dev/null 2>&1; then
+      run() { python -m uv run "$@"; }
+    elif [[ -x .venv/Scripts/python.exe ]]; then
+      run() { local cmd="$1"; shift; ".venv/Scripts/${cmd}.exe" "$@"; }
+    elif [[ -x .venv/bin/python ]]; then
+      run() { local cmd="$1"; shift; ".venv/bin/${cmd}" "$@"; }
+    else
+      echo "Ni uv ni backend/.venv trouvé." >&2
+      exit 1
+    fi
+    run ruff check . ../scripts
+    run ruff format --check . ../scripts
+    run mypy src tests scripts ../scripts
+    run lint-imports
+    run pytest -q --cov=docs_assistant --cov-fail-under=90
   )
 fi
 

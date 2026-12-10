@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import {
+  deleteDocument,
   documentFileUrl,
   listDocuments,
   uploadDocument,
@@ -53,6 +54,18 @@ export default function DocumentsPage() {
       controller.abort();
     };
   }, [query, offset, reloadKey]);
+
+  async function onDelete(id: string, title: string) {
+    if (!window.confirm(`Supprimer définitivement « ${title} » et ses passages ?`)) return;
+    setUpload(`Suppression de ${title}…`);
+    try {
+      await deleteDocument(id);
+      setUpload(`Document supprimé : ${title}`);
+      setReloadKey((k) => k + 1);
+    } catch (err) {
+      setUpload(`Échec de suppression : ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
 
   async function onFile(file: File | undefined) {
     if (!file) return;
@@ -108,7 +121,7 @@ export default function DocumentsPage() {
 
       {error && <p className="text-sm text-red-600">API injoignable : {error}</p>}
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-left text-slate-500">
             <tr>
@@ -116,6 +129,7 @@ export default function DocumentsPage() {
               <th className="px-4 py-2 font-medium">Fichier</th>
               <th className="px-4 py-2 text-right font-medium">Passages</th>
               <th className="px-4 py-2 text-right font-medium">Taille</th>
+              <th className="px-4 py-2 text-right font-medium">Action</th>
             </tr>
           </thead>
           <tbody>
@@ -140,6 +154,16 @@ export default function DocumentsPage() {
                 <td className="px-4 py-2 text-right tabular-nums">{doc.chunk_count}</td>
                 <td className="px-4 py-2 text-right text-slate-500 tabular-nums">
                   {formatSize(doc.size_bytes)}
+                </td>
+                <td className="px-4 py-2 text-right">
+                  <button
+                    type="button"
+                    onClick={() => onDelete(doc.id, doc.title)}
+                    className="rounded-md px-2 py-1 text-xs text-slate-500 hover:bg-red-50 hover:text-red-700"
+                    aria-label={`Supprimer ${doc.title}`}
+                  >
+                    Supprimer
+                  </button>
                 </td>
               </tr>
             ))}

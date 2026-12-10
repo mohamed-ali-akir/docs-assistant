@@ -44,12 +44,19 @@ class EmbeddingError(RuntimeError):
 
 
 class OllamaEmbedder:
-    def __init__(self, base_url: str, model: str, dim: int, batch_size: int = 32) -> None:
-        self.base_url = base_url
+    def __init__(
+        self,
+        base_url: str,
+        model: str,
+        dim: int,
+        batch_size: int = 32,
+        client: httpx.Client | None = None,
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
         self.model = model
         self.dim = dim
         self.batch_size = batch_size
-        self._client = httpx.Client(timeout=120)
+        self._client = client or httpx.Client(timeout=120, follow_redirects=False)
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         vectors: list[list[float]] = []

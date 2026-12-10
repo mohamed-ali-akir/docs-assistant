@@ -61,18 +61,38 @@ def build_messages(question: str, passages: list[Passage]) -> list[dict[str, str
     return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
 
 
-_FRENCH_HINTS = {
-    "quel", "quelle", "quels", "combien", "comment", "est-ce", "les", "des", "nous",
-    "notre", "pour", "pourquoi", "quand", "jours", "politique", "le", "la", "une",
+_FRENCH_STRONG = {
+    "quel", "quelle", "quels", "quelles", "combien", "comment", "est-ce", "pourquoi", "quand",
+    "nous", "notre", "nos", "votre", "vos", "dans", "pour", "avec", "sans", "jours", "politique",
+    "télétravail", "teletravail", "remboursement", "abonnement", "congés", "conges",
+}  # fmt: skip
+_FRENCH_WEAK = {"le", "la", "les", "des", "une", "du", "au", "aux", "est", "sont", "sur"}
+_ENGLISH_HINTS = {
+    "what", "whats", "who", "where", "when", "why", "how", "does", "do", "can", "could", "should",
+    "would", "is", "are", "the", "our", "their", "your", "for", "with", "from", "about", "many",
+    "much", "policy", "refund", "store", "hours",
 }  # fmt: skip
 
 
 def looks_french(question: str) -> bool:
-    words = set(question.lower().replace("?", " ").split())
-    return bool(words & _FRENCH_HINTS) or any(c in question for c in "éèêàùçô")
+    """Détecte si la question est en français, sans se laisser piéger par un nom propre
+    comme « the Le Mans store » dans une question anglaise."""
+    if any(c in question for c in "éèêëàâùûçôîïœ"):
+        return True
+    words = set(re.findall(r"[a-zà-ÿ]+(?:-[a-zà-ÿ]+)*", question.lower()))
+    fr_score = 2 * len(words & _FRENCH_STRONG) + len(words & _FRENCH_WEAK)
+    en_score = 2 * len(words & _ENGLISH_HINTS)
+    return fr_score > 0 and fr_score >= en_score
 
 
 def refusal_message(question: str) -> str:
     if looks_french(question):
         return "Je ne trouve pas cette information dans les documents."
     return "I couldn't find this information in the documents."
+
+
+def blocked_message(question: str) -> str:
+    """Message renvoyé quand un pare-feu amont (ex. LLM-Shield) bloque la requête ou la sortie."""
+    if looks_french(question):
+        return "La requête ou la réponse a été bloquée par la politique de sécurité."
+    return "The request or response was blocked by the security policy."

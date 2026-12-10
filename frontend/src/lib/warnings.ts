@@ -1,12 +1,24 @@
 // Avertissements renvoyés avec la réponse (backend/src/docs_assistant/core/answer_checks.py).
 
-export type AnswerWarning = { kind: "number" | "uncited" | "contact"; detail: string };
+export type AnswerWarning = {
+  kind: "number" | "uncited" | "contact" | "blocked";
+  detail: string;
+};
 
-/** Une ligne lisible par sorte d'avertissement, dans un ordre fixe : contacts, nombres, phrases. */
+/** Une ligne lisible par sorte d'avertissement, dans un ordre fixe : blocage, contacts, nombres, phrases. */
 export function warningLines(warnings: AnswerWarning[]): string[] {
   const of = (kind: AnswerWarning["kind"]) =>
     warnings.filter((w) => w.kind === kind).map((w) => w.detail);
   const lines: string[] = [];
+  for (const reason of of("blocked")) {
+    if (reason === "output") {
+      lines.push("Réponse bloquée en sortie par le pare-feu de sécurité amont (ex. LLM-Shield).");
+    } else if (reason === "input") {
+      lines.push("Requête bloquée par le pare-feu de sécurité amont (ex. LLM-Shield).");
+    } else {
+      lines.push("Bloqué par la politique de sécurité amont.");
+    }
+  }
   const removed = of("contact").reduce((sum, n) => sum + Number(n), 0);
   if (removed > 0) {
     lines.push(

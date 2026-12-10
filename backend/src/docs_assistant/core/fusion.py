@@ -8,9 +8,6 @@ entre le 1er et le 5e rang.
 """
 
 from collections.abc import Hashable, Sequence
-from typing import TypeVar
-
-T = TypeVar("T", bound=Hashable)
 
 
 def reciprocal_rank_fusion[T: Hashable](

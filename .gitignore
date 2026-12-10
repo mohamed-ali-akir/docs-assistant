@@ -6,8 +6,7 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .pytest_cache/
+.coverage
+htmlcov/
 data/corpus/
 data/uploads/
-.claude/settings.local.json
-.claude/progress.md
-.claude/worktrees/

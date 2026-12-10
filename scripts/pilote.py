@@ -15,11 +15,20 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-API = os.environ.get("DA_API", "http://localhost:8000")
+API = os.environ.get("DA_API", "http://localhost:8000").rstrip("/")
+API_KEY = os.environ.get("DA_API_KEY", "").strip()
+
+
+def _headers(extra: dict[str, str] | None = None) -> dict[str, str]:
+    headers = dict(extra or {})
+    if API_KEY:
+        headers["Authorization"] = f"Bearer {API_KEY}"
+    return headers
 
 
 def get(path: str) -> object:
-    with urllib.request.urlopen(f"{API}{path}", timeout=10) as r:
+    req = urllib.request.Request(f"{API}{path}", headers=_headers())
+    with urllib.request.urlopen(req, timeout=10) as r:
         return json.load(r)
 
 
@@ -34,13 +43,13 @@ def ask(question: str) -> int:
     req = urllib.request.Request(
         f"{API}/chat",
         data=json.dumps({"question": question}).encode(),
-        headers={"Content-Type": "application/json"},
+        headers=_headers({"Content-Type": "application/json"}),
     )
     done: dict[str, Any] = {}
     with urllib.request.urlopen(req, timeout=300) as r:
         event = ""
         for raw in r:
-            line = raw.decode("utf-8").rstrip("\n")
+            line = raw.decode("utf-8").rstrip("\r\n")
             if line.startswith("event:"):
                 event = line.removeprefix("event:").strip()
             elif line.startswith("data:"):
@@ -49,6 +58,12 @@ def ask(question: str) -> int:
                     print(data["text"], end="", flush=True)
                 elif event == "done":
                     done = data
+                elif event == "error":
+                    print(f"\nErreur : {data.get('message', data)}")
+                    return 1
+    if not done:
+        print("\nErreur : flux interrompu avant la fin.")
+        return 1
     print("\n\n--- sources citées")
     for c in done.get("citations", []):
         print(f"[{c['n']}] {c['document_title']} ({c['location']}) : {c['excerpt'][:120]}…")

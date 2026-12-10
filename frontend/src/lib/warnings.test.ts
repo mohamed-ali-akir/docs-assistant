@@ -18,6 +18,15 @@ describe("warningLines", () => {
     ]);
   });
 
+  it("signale un blocage amont (entrée ou sortie LLM-Shield)", () => {
+    expect(warningLines([{ kind: "blocked", detail: "input" }])).toEqual([
+      "Requête bloquée par le pare-feu de sécurité amont (ex. LLM-Shield).",
+    ]);
+    expect(warningLines([{ kind: "blocked", detail: "output" }])).toEqual([
+      "Réponse bloquée en sortie par le pare-feu de sécurité amont (ex. LLM-Shield).",
+    ]);
+  });
+
   it("ne dit rien quand tout est soutenu", () => {
     expect(warningLines([])).toEqual([]);
   });
