@@ -1,10 +1,13 @@
-"""Vérification d'une réponse générée : refus, citations, ancrage dans les sources.
+"""Contrôle d'une réponse générée : refus et numéros de citation.
 
 Le modèle cite ses sources avec [n]. On ne lui fait pas confiance :
 - un numéro qui ne correspond à aucun passage fourni est retiré ;
 - les variantes ([1-3], [Source 2], (source 1), [1, 2]) sont ramenées à [1][2][3] ;
-- une réponse qui contient NOT_FOUND, qui est vide, ou qui ne cite aucune source valide
-  est un refus : sans source, rien ne prouve qu'elle vient des documents.
+- une réponse qui contient NOT_FOUND, qui est vide, qui commence par dire que l'information
+  manque, ou qui ne cite aucune source valide est un refus.
+
+Limite : on contrôle que les numéros existent, pas que le passage cité soutient la phrase
+(voir AUDIT.md, ancrage des réponses).
 """
 
 import re
@@ -26,8 +29,26 @@ class CheckedAnswer:
     refused: bool
 
 
+# Réponse qui, malgré une citation, dit ne pas avoir trouvé. On ne regarde que la première
+# phrase : « 30 jours [1]. Les sources ne parlent pas des cartes cadeaux. » reste une réponse.
+_NON_ANSWER = re.compile(
+    r"(?i)^\W*not[ _]found[\s.!\[\]\d]*$"  # « not found [1] » seul, pas « si le colis n'est... »
+    r"|\b(?:could ?n[o']t|cannot|can't|unable to|did ?n[o']t)\s+(?:find|locate)\b"
+    r"|\bno information\b"
+    r"|\b(?:sources?|documents?|passages?|context)\s+(?:do|does|did)\s*(?:n't|\s+not)\s+"
+    r"(?:contain|mention|provide|include|specify|say)\b"
+    r"|\bje ne (?:trouve|vois) pas\b|\baucune information\b"
+    r"|\bne (?:contien|mentionn|précis|indiqu)(?:en)?t pas\b"
+)
+
+
 def contains_not_found(text: str) -> bool:
     return _NOT_FOUND.search(text.replace("*", "").replace("`", "")) is not None
+
+
+def opens_with_non_answer(text: str) -> bool:
+    first_sentence = re.split(r"(?<=[.!?])\s", text.strip(), maxsplit=1)[0]
+    return _NON_ANSWER.search(first_sentence) is not None
 
 
 def _expand(numbers: str) -> list[int]:
@@ -42,7 +63,7 @@ def _expand(numbers: str) -> list[int]:
 
 
 def check_answer(text: str, passage_count: int) -> CheckedAnswer:
-    if not text.strip() or contains_not_found(text):
+    if not text.strip() or contains_not_found(text) or opens_with_non_answer(text):
         return CheckedAnswer(text="", cited=[], refused=True)
     cited: list[int] = []
 

@@ -49,6 +49,16 @@ def _clean(text: str) -> str:
     return re.sub(r"[ \t\u00a0]+", " ", text).strip()
 
 
+def _read_text(path: Path) -> str:
+    """Texte d'un fichier en UTF-8 (avec ou sans BOM), sinon en Windows-1252 : les vieux
+    fichiers .txt d'entreprise sont souvent dans l'encodage par défaut de Windows."""
+    data = path.read_bytes()
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="replace")
+
+
 def _title_from_name(path: Path) -> str:
     return path.stem.replace("-", " ").replace("_", " ").strip().capitalize()
 
@@ -183,8 +193,11 @@ def parse_markdown(path: Path) -> ParsedDocument:
             blocks.append(Block(_clean(" ".join(paragraph)), section=section))
             paragraph.clear()
 
-    for line in path.read_text(encoding="utf-8").splitlines():
-        heading = _MD_HEADING.match(line.strip())
+    in_code = False
+    for line in _read_text(path).splitlines():
+        if line.strip().startswith(("```", "~~~")):
+            in_code = not in_code
+        heading = None if in_code else _MD_HEADING.match(line.strip())
         if heading:
             flush()
             if len(heading.group(1)) == 1 and not title:
@@ -203,7 +216,7 @@ _HTML_BLOCKS = ["h2", "h3", "h4", "p", "li", "td", "th", "dt", "dd", "blockquote
 
 
 def parse_html(path: Path) -> ParsedDocument:
-    soup = BeautifulSoup(path.read_text(encoding="utf-8"), "html.parser")
+    soup = BeautifulSoup(_read_text(path), "html.parser")
     for noise in soup(["script", "style", "nav", "footer", "header"]):
         noise.decompose()
     h1 = soup.find("h1")
@@ -213,10 +226,12 @@ def parse_html(path: Path) -> ParsedDocument:
     section: str | None = None
     blocks: list[Block] = []
     for el in soup.find_all(_HTML_BLOCKS):
-        # Seuls les blocs « feuilles » : un <li> qui contient un <p> laisse le <p> parler.
-        if el.find(_HTML_BLOCKS) is not None:
-            continue
-        text = _clean(el.get_text(" "))
+        if el.find(_HTML_BLOCKS) is None:
+            text = _clean(el.get_text(" "))
+        else:
+            # Un bloc qui en contient d'autres laisse parler ses enfants ; on garde seulement
+            # son texte direct (« Note : <p>...</p> »), sinon il serait perdu.
+            text = _clean(" ".join(el.find_all(string=True, recursive=False)))
         if not text:
             continue
         if el.name in ("h2", "h3", "h4"):
@@ -231,7 +246,7 @@ def _looks_like_heading(text: str) -> bool:
 
 
 def parse_text(path: Path) -> ParsedDocument:
-    parts = [p.strip() for p in re.split(r"\n\s*\n", path.read_text(encoding="utf-8"))]
+    parts = [p.strip() for p in re.split(r"\n\s*\n", _read_text(path))]
     parts = [p for p in parts if p]
 
     def is_heading(i: int) -> bool:

@@ -84,7 +84,9 @@ export default function ChatPage() {
             <div className="rounded-xl border border-slate-200 bg-white p-6">
               <h1 className="text-xl font-semibold">Posez une question sur les documents</h1>
               <p className="mt-1 text-sm text-slate-500">
-                Les réponses viennent uniquement des documents indexés, avec leurs sources.
+                Les réponses sont générées à partir des documents indexés et citent leurs
+                sources : vérifiez le passage cité avant de vous y fier. Chaque question est
+                traitée seule, sans tenir compte des précédentes.
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
                 {EXAMPLES.map((example) => (
@@ -124,8 +126,8 @@ export default function ChatPage() {
                     </div>
                     {turn.result.refused ? (
                       <p className="mt-2 text-xs text-slate-500">
-                        Aucun document ne contient cette information : l&apos;assistant ne
-                        répond pas de mémoire.
+                        Aucun passage trouvé ne répond à la question. Essayez de la reformuler
+                        avec d&apos;autres mots, ou en anglais si les documents le sont.
                       </p>
                     ) : (
                       turn.result.citations.length > 0 && (

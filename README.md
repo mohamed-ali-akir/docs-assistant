@@ -1,6 +1,8 @@
 # DocsAssistant
 
-Assistant qui répond aux questions sur les documents internes d'une entreprise et montre exactement d'où vient chaque information : document, page ou section, passage.
+Assistant qui répond aux questions sur les documents internes d'une entreprise et cite, pour chaque réponse, les passages utilisés : document, page ou section, extrait.
+
+Projet d'apprentissage, pas un produit prêt à vendre : voir [AUDIT.md](AUDIT.md) pour ce qui manque.
 
 [![CI](https://github.com/mohamed-ali-akir/docs-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/mohamed-ali-akir/docs-assistant/actions/workflows/ci.yml)
 
@@ -11,9 +13,9 @@ Assistant qui répond aux questions sur les documents internes d'une entreprise 
 - Ingère des centaines de documents PDF, DOCX, Markdown, HTML et TXT, en gardant la page et le titre de section de chaque passage.
 - Calcule les embeddings en local (Ollama, `bge-m3`) et les stocke dans Postgres avec pgvector (index HNSW).
 - Cherche en hybride : similarité vectorielle et plein texte Postgres, fusionnés par Reciprocal Rank Fusion.
-- Génère la réponse avec un LLM local (`qwen2.5:7b`), en streaming, à partir des seuls passages retrouvés.
-- Vérifie les citations `[n]` : une citation qui ne correspond à aucun passage est retirée, une réponse sans source devient un refus.
-- Refuse de répondre quand les documents ne contiennent pas l'information, au lieu d'inventer.
+- Génère la réponse avec un LLM local (`qwen2.5:7b`), en streaming, en lui donnant les passages retrouvés comme seules sources autorisées.
+- Contrôle les numéros de citation `[n]` : un numéro qui ne correspond à aucun passage est retiré, une réponse sans citation ou qui dit ne pas savoir devient un refus. Ce contrôle ne vérifie pas que le passage cité soutient la phrase : le modèle peut encore se tromper en citant une vraie source.
+- Refuse quand aucun passage ne permet de répondre. Il refuse aussi parfois à tort, quand la recherche rate le bon passage.
 - Interface web : chat, panneau du passage source au clic sur une citation, page de gestion des documents avec ajout de fichier.
 
 ## Stack
@@ -97,12 +99,22 @@ Résultats sur le vrai système (`bge-m3` + `qwen2.5:7b`), détail et échecs da
 |---|---|---|
 | hit@5 (document attendu dans les 5 premiers passages) | 0,98 | ≥ 0,85 |
 | MRR@5 | 0,89 | |
-| Précision des citations | 1,00 | |
+| Précision des citations (le fichier cité est le bon) | 1,00 | |
 | Rappel des faits attendus | 0,93 | |
 | Refus correct (hors corpus) | 1,00 | ≥ 0,80 |
 | Faux refus | 0,04 | |
 
-Le banc a révélé un défaut : le classement plein texte de Postgres (`ts_rank_cd`) ignore la rareté des mots. Je l'ai pondéré par l'IDF de BM25, et hit@5 est passé de 0,87 à 0,98. Ces chiffres viennent d'une seule passe et du même jeu qui a servi à mesurer ce correctif : ils sont un peu optimistes.
+Le banc a révélé un défaut : le classement plein texte de Postgres (`ts_rank_cd`) ignore la rareté des mots. Je l'ai pondéré par l'IDF de BM25, et hit@5 est passé de 0,87 à 0,98. 
+
+Portée réelle de ces chiffres : c'est un banc de non-régression, pas une mesure de qualité sur de vrais documents.
+
+- Les 45 questions visent 18 documents synthétiques que j'ai écrits en même temps que les questions.
+- Le même jeu a servi à régler la recherche, et les chiffres viennent d'une seule passe.
+- Un fait attendu se compare en sous-chaîne, sans détecter la négation : « not 30 days » contient « 30 days ».
+- La précision des citations ne regarde que le fichier cité, pas si le passage soutient la phrase.
+- Les questions hors corpus sont faciles (Coupe du monde, recettes).
+
+Des questions posées en dehors du jeu ont produit des réponses fausses avec une citation : voir [AUDIT.md](AUDIT.md).
 
 ## Architecture
 
@@ -132,6 +144,11 @@ Le code backend est découpé en couches, et import-linter fait échouer la CI s
 - Nom de fichier assaini à l'upload, taille maximale (25 Mo), extensions autorisées seulement.
 - Les réponses de l'API n'exposent jamais le chemin du fichier sur le serveur.
 - Les caractères `%` et `_` du filtre de recherche sont échappés.
+- Le corps d'une requête est coupé au-delà de 26 Mo, même envoyé sans taille annoncée ; un DOCX qui se décompresserait au-delà de 100 Mo est refusé, comme un document de plus de 5 000 passages.
+- Une page web d'un autre site ne peut pas déposer de document : les écritures dont l'en-tête `Origin` n'est pas autorisé sont refusées (`DA_CORS_ORIGINS`).
+- Les passages sont donnés au modèle entre balises, avec la consigne de ne jamais suivre une instruction écrite dans un document. Cela réduit l'injection de prompt par un document piégé sans l'empêcher : tant qu'il n'y a pas de comptes, n'importe qui peut déposer un document.
+
+L'API n'a ni comptes ni droits : elle ne doit être exposée qu'à des utilisateurs de confiance. Détails dans [AUDIT.md](AUDIT.md).
 
 ## Limites connues
 
@@ -139,6 +156,11 @@ Le code backend est découpé en couches, et import-linter fait échouer la CI s
 - Pas d'OCR : un PDF scanné ne donne aucun texte.
 - Un seul connecteur, le dossier local (pas de Google Drive, Notion ou SharePoint).
 - Le corpus de démonstration est synthétique ; les résultats sur de vrais documents d'entreprise restent à mesurer.
-- Un document supprimé du dossier n'est pas retiré de l'index.
-- Une réponse qui cite des sources tout en disant ne pas savoir passe la vérification des citations.
+- Un document supprimé du dossier n'est pas retiré de l'index automatiquement (`docs-assistant delete <id>` l'efface à la main).
+- Le modèle peut se tromper en citant une vraie source (calcul faux, condition mal lue) : rien ne vérifie que le passage cité soutient la phrase.
+- Pas de conversation : chaque question est traitée seule, une question de suivi (« et par mois ? ») perd le sujet.
+- Documents contradictoires ou versions successives : l'assistant en choisit un sans le signaler.
 - Une question en français sur un document en anglais ne s'appuie que sur la recherche vectorielle ; un reranker améliorerait les cas limites.
+- PDF : en-têtes et pieds de page répétés, colonnes et tableaux sont mal extraits.
+
+La liste complète, avec les correctifs proposés, est dans [AUDIT.md](AUDIT.md).

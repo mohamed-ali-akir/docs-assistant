@@ -5,8 +5,56 @@ from pathlib import Path
 
 import pytest
 
+from docs_assistant.core.citations import check_answer
 from docs_assistant.core.parsing import DocumentTooLargeError, parse
 from docs_assistant.core.prompt import Passage, build_messages
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "I could not find the CEO's name in the documents [2].",
+        "not found [1]",
+        "The sources do not mention the CEO [1].",
+        "There is no information about the CEO in the sources [3].",
+        "Je ne trouve pas cette information dans les documents [1].",
+        "Les documents ne précisent pas le nom du PDG [2].",
+    ],
+)
+def test_cited_non_answer_is_a_refusal(answer: str) -> None:
+    assert check_answer(answer, 6).refused is True
+
+
+def test_answer_with_a_later_caveat_is_kept() -> None:
+    answer = "Refunds are accepted within 30 days [1]. The sources do not mention gift cards."
+    assert check_answer(answer, 6).refused is False
+
+
+def test_text_file_in_latin1_is_read(tmp_path: Path) -> None:
+    path = tmp_path / "conges.txt"
+    path.write_bytes("Congés\n\nLes salariés ont 25 jours de congés payés.\n".encode("latin-1"))
+    assert "salariés ont 25 jours" in parse(path).text
+
+
+def test_comment_in_markdown_code_block_is_not_a_heading(tmp_path: Path) -> None:
+    path = tmp_path / "guide.md"
+    path.write_text(
+        "# Guide\n\n## Install\n\n```bash\n# install the tool\npip install x\n```\n\nThen run.\n",
+        encoding="utf-8",
+    )
+    assert {b.section for b in parse(path).blocks} == {"Install"}
+
+
+def test_loose_html_text_next_to_a_paragraph_is_kept(tmp_path: Path) -> None:
+    path = tmp_path / "mixed.html"
+    path.write_text(
+        "<html><body><div>Loose before<p>Para</p>Loose after</div></body></html>",
+        encoding="utf-8",
+    )
+    text = parse(path).text
+    assert "Loose before" in text
+    assert "Para" in text
+    assert "Loose after" in text
 
 
 def _docx_bomb(path: Path, uncompressed_mb: int) -> Path:
