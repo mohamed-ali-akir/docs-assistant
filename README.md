@@ -118,7 +118,7 @@ Portée réelle de ces chiffres : c'est un banc de non-régression, pas une mesu
 - La précision des citations ne regarde que le fichier cité, pas si le passage soutient la phrase.
 - Les questions hors corpus sont faciles (Coupe du monde, recettes).
 
-Ablation de la recherche (`docs-assistant ablation`, même jeu de 45 questions, sans LLM, détail dans [eval/ablation.md](eval/ablation.md)) :
+Ablation de la recherche (`docs-assistant ablation`, même jeu : hit@5 et MRR sur ses 45 questions du corpus, sans LLM, détail dans [eval/ablation.md](eval/ablation.md)) :
 
 | Variante | hit@5 | MRR@5 |
 |---|---|---|
