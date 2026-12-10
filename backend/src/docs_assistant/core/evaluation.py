@@ -296,3 +296,30 @@ def render_report(
             f"| {rank or '-'} | {status} |"
         )
     return "\n".join(lines) + "\n"
+
+
+@dataclass(frozen=True)
+class AblationRow:
+    label: str
+    metrics: Metrics
+    seconds: float
+
+
+def render_ablation(rows: Sequence[AblationRow], context: Sequence[tuple[str, str]] = ()) -> str:
+    """Tableau Markdown : une ligne par variante de la recherche, sur le même jeu de questions."""
+    k = rows[0].metrics.k if rows else 0
+    lines = ["# Ablation de la recherche", ""]
+    lines += [f"- {name} : {value}" for name, value in context]
+    lines += [
+        "",
+        "Recherche seule, sans LLM : chaque ligne retire ou ajoute une brique.",
+        "",
+        f"| Variante | hit@{k} | MRR@{k} | Durée |",
+        "|---|---|---|---|",
+    ]
+    lines += [
+        f"| {row.label} | {_fmt(row.metrics.hit_at_k)} | {_fmt(row.metrics.mrr)} "
+        f"| {row.seconds:.1f} s |"
+        for row in rows
+    ]
+    return "\n".join(lines) + "\n"

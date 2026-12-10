@@ -91,6 +91,19 @@ def test_cli_writes_the_report(reference: Path, tmp_path: Path) -> None:
 
 
 @pytest.mark.usefixtures("indexed")
+def test_cli_ablation_measures_each_search_mode(reference: Path, tmp_path: Path) -> None:
+    report = tmp_path / "ablation.md"
+    args = ["--k", "1", "--reference", str(reference), "--report", str(report)]
+    result = CliRunner().invoke(app, ["ablation", *args])
+    assert result.exit_code == 0, result.output
+    text = report.read_text(encoding="utf-8")
+    for label in ["Vecteurs seuls", "Mots seuls, sans IDF", "Mots seuls", "Hybride sans IDF"]:
+        assert f"| {label} |" in text
+    assert "| Hybride (production) | 1.00 |" in text
+    assert "| Mots seuls | 1.00 |" in result.output
+
+
+@pytest.mark.usefixtures("indexed")
 def test_cli_accepts_k_above_the_default_candidates(reference: Path, tmp_path: Path) -> None:
     args = ["--retrieval-only", "--k", "40", "--reference", str(reference)]
     result = CliRunner().invoke(app, ["eval", *args, "--report", str(tmp_path / "r.md")])

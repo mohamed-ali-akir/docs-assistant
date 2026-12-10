@@ -160,3 +160,27 @@ Répondre honnêtement à « l'application est-elle prête à être vendue ? »,
 
 - Modèle de vente non tranché : chaque constat indique s'il concerne le SaaS, l'installation chez le client, ou les deux.
 - Seules les corrections sûres et locales sont faites (pas d'authentification complète, pas de nouvelle dépendance lourde) : les gros chantiers restent dans le plan de route.
+
+# v3 — Contrôles de la réponse et ablation
+
+## Objectif
+Les quatre points rapides du brainstorm du 10/12/2026 : signaler ce que les sources ne soutiennent pas dans une réponse, et mesurer l'apport de chaque brique de la recherche.
+
+## Définition de « terminé »
+1. Un nombre d'une phrase absent des passages qu'elle cite produit un avertissement (« 1 080 € par an [4] » quand [4] dit 30 € par mois).
+2. Une phrase qui affirme quelque chose sans citation produit un avertissement.
+3. Une URL, une adresse e-mail ou un téléphone absent de tous les passages fournis est masqué, dans le flux comme dans la réponse finale. Avec `DA_TRUSTED_DOMAINS`, une URL ou une adresse d'un autre domaine est masquée même si une source la contient (cas de l'injection de l'audit).
+4. `docs-assistant ablation` écrit `eval/ablation.md` : hit@k et MRR pour vecteurs seuls, mots seuls (avec et sans IDF), hybride sans IDF, hybride.
+5. Les avertissements s'affichent sous la réponse dans l'interface. `bash scripts/check.sh` renvoie 0, CI verte.
+
+## Jalons
+- C1 — `core/answer_checks.py` (pur) et ses tests : nombres, phrases sans citation, contacts, masquage.
+- C2 — Service et API : masquage pendant le flux, `warnings` dans l'événement `done`.
+- C3 — Front : avertissements sous la réponse.
+- C4 — Ablation : mode de recherche, commande, rapport.
+
+## Décisions v3
+- Les nombres et les phrases sans citation donnent un avertissement, pas un refus : un calcul juste (« 30 € × 12 = 360 € ») serait signalé à tort. Les contacts sont masqués : un faux contact est le vecteur d'hameçonnage (choix de l'utilisateur, « mixte »).
+- Un contact est admis s'il figure dans un des passages fournis, pas seulement les cités : le flux part avant de connaître les citations, et l'écran ne doit pas changer d'avis. Le masquage n'arrête pas un document piégé qui contient lui-même l'adresse ; d'où la liste de domaines de confiance, optionnelle.
+- Comparaison des nombres sur leurs chiffres (« 1,080 », « 1 080 » et « 1080 » sont égaux ; « 79,99 » et « 79.99 » aussi). Les nombres écrits en toutes lettres dans les passages (un à vingt, en anglais et en français) comptent.
+- Le flux n'est coupé qu'entre deux mots, jamais au milieu d'une suite de chiffres : une URL ou un téléphone part entier, déjà masqué.

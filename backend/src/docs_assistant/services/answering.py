@@ -5,13 +5,25 @@ sans session ouverte, pour que la connexion ne reste pas prise pendant que le mo
 """
 
 import uuid
-from collections.abc import Iterator
-from dataclasses import dataclass
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass, field
 
 from sqlalchemy.orm import Session
 
+from docs_assistant.core.answer_checks import (
+    AnswerWarning,
+    mask_contacts,
+    review_answer,
+    stream_cut,
+)
 from docs_assistant.core.citations import check_answer, contains_not_found
-from docs_assistant.core.prompt import NOT_FOUND, Passage, build_messages, refusal_message
+from docs_assistant.core.prompt import (
+    NOT_FOUND,
+    Passage,
+    build_messages,
+    looks_french,
+    refusal_message,
+)
 from docs_assistant.providers.embeddings import Embedder
 from docs_assistant.providers.llm import LLM
 from docs_assistant.services.retrieval import SearchHit, search
@@ -40,6 +52,7 @@ class Done:
     answer: str
     citations: list[Citation]
     refused: bool
+    warnings: list[AnswerWarning] = field(default_factory=list)
 
 
 Event = Token | Done
@@ -75,11 +88,15 @@ def _citation(n: int, hit: SearchHit) -> Citation:
 _HOLDBACK = len(NOT_FOUND) + 6
 
 
-def generate(question: str, hits: list[SearchHit], llm: LLM) -> Iterator[Event]:
+def generate(
+    question: str, hits: list[SearchHit], llm: LLM, trusted_domains: Sequence[str] = ()
+) -> Iterator[Event]:
     """Flux d'événements : des Token pendant l'écriture, puis un Done vérifié.
 
     Contrat avec le client : le texte de Done fait foi et remplace le texte reçu en flux
     (citations inventées retirées, ou refus si la réponse n'est pas ancrée dans les sources).
+    Un contact absent des sources est masqué dès le flux : le texte n'est envoyé que coupé
+    entre deux mots, pour qu'une adresse parte entière, donc reconnue.
     """
     refusal = refusal_message(question)
     if not hits:
@@ -91,22 +108,31 @@ def generate(question: str, hits: list[SearchHit], llm: LLM) -> Iterator[Event]:
         Passage(n=i, document_title=h.document_title, location=h.location, content=h.content)
         for i, h in enumerate(hits, start=1)
     ]
-    full, sent = "", 0
+    sources = [p.content for p in passages]
+    placeholder = "[contact retiré]" if looks_french(question) else "[contact removed]"
+
+    def masked(text: str) -> str:
+        return mask_contacts(text, sources, trusted_domains, placeholder)[0]
+
+    full, shown = "", ""
     for piece in llm.stream(build_messages(question, passages)):
         full += piece
         if contains_not_found(full):
             break  # refus : plus rien ne part vers l'écran
-        if len(full) - sent > _HOLDBACK:
-            yield Token(full[sent : len(full) - _HOLDBACK])
-            sent = len(full) - _HOLDBACK
+        ready = masked(full[: stream_cut(full, len(full) - _HOLDBACK)])
+        if len(ready) > len(shown):
+            yield Token(ready[len(shown) :])
+            shown = ready
 
     checked = check_answer(full, len(passages))
     if checked.refused:
-        if sent == 0:
+        if not shown:
             yield Token(refusal)
         yield Done(answer=refusal, citations=[], refused=True)
         return
-    if sent < len(full):
-        yield Token(full[sent:])
+    if len(rest := masked(full)) > len(shown):
+        yield Token(rest[len(shown) :])
+    cited = {n: passages[n - 1].content for n in checked.cited}
+    text, warnings = review_answer(checked.text, cited, trusted_domains, placeholder)
     citations = [_citation(n, hits[n - 1]) for n in checked.cited]
-    yield Done(answer=checked.text, citations=citations, refused=False)
+    yield Done(answer=text, citations=citations, refused=False, warnings=warnings)

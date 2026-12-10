@@ -1,6 +1,7 @@
 // Client de l'API FastAPI (backend/src/docs_assistant/api/app.py).
 
 import { SseParser } from "./sse";
+import type { AnswerWarning } from "./warnings";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -16,7 +17,12 @@ export type Citation = {
   excerpt: string;
 };
 
-export type ChatResult = { answer: string; citations: Citation[]; refused: boolean };
+export type ChatResult = {
+  answer: string;
+  citations: Citation[];
+  refused: boolean;
+  warnings: AnswerWarning[];
+};
 
 export type DocumentItem = {
   id: string;

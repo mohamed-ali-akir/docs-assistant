@@ -3,6 +3,7 @@
 import re
 import uuid
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import PurePosixPath
 
 from sqlalchemy import select
@@ -44,8 +45,36 @@ def check_embedder(embedder: Embedder) -> None:
         raise ValueError(f"l'embedder produit {embedder.dim} dimensions, la base {EMBEDDING_DIM}")
 
 
+class SearchMode(StrEnum):
+    """Briques de la recherche ; la production utilise HYBRID, les autres servent à
+    mesurer l'apport de chacune (`docs-assistant ablation`)."""
+
+    VECTORS = "Vecteurs seuls"
+    KEYWORDS_NO_IDF = "Mots seuls, sans IDF"
+    KEYWORDS = "Mots seuls"
+    HYBRID_NO_IDF = "Hybride sans IDF"
+    HYBRID = "Hybride (production)"
+
+    @property
+    def uses_vectors(self) -> bool:
+        return self in (SearchMode.VECTORS, SearchMode.HYBRID_NO_IDF, SearchMode.HYBRID)
+
+    @property
+    def uses_keywords(self) -> bool:
+        return self is not SearchMode.VECTORS
+
+    @property
+    def idf(self) -> bool:
+        return self in (SearchMode.KEYWORDS, SearchMode.HYBRID)
+
+
 def search(
-    session: Session, embedder: Embedder, query: str, k: int = 5, candidates: int = 30
+    session: Session,
+    embedder: Embedder,
+    query: str,
+    k: int = 5,
+    candidates: int = 30,
+    mode: SearchMode = SearchMode.HYBRID,
 ) -> list[SearchHit]:
     """Les k passages les plus pertinents pour la question.
 
@@ -54,12 +83,15 @@ def search(
     """
     if k < 1 or candidates < k:
         raise ValueError("il faut 1 <= k <= candidates")
-    check_embedder(embedder)
     if not re.search(r"\w", query):
         return []  # rien à chercher : la recherche vectorielle ne rendrait que du bruit
-    query_vector = embedder.embed([query])[0]
-    by_vector = vector_search(session, query_vector, candidates)
-    by_keyword = keyword_search(session, query, candidates)
+    by_vector: list[uuid.UUID] = []
+    if mode.uses_vectors:
+        check_embedder(embedder)
+        by_vector = vector_search(session, embedder.embed([query])[0], candidates)
+    by_keyword: list[uuid.UUID] = []
+    if mode.uses_keywords:
+        by_keyword = keyword_search(session, query, candidates, idf_weighting=mode.idf)
     fused = reciprocal_rank_fusion([by_vector, by_keyword])[:k]
 
     ids = [chunk_id for chunk_id, _ in fused]

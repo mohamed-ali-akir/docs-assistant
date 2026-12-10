@@ -105,7 +105,7 @@ def chat(request: ChatRequest) -> StreamingResponse:
         logger.exception("recherche impossible")
         raise HTTPException(503, UNAVAILABLE) from exc
     return StreamingResponse(
-        _event_stream(generate(question, hits, get_llm())),
+        _event_stream(generate(question, hits, get_llm(), get_settings().trusted_domains)),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

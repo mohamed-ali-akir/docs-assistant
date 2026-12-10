@@ -1,11 +1,13 @@
+import uuid
 from pathlib import Path
 
 import pytest
 from sqlalchemy.orm import Session
 
+from docs_assistant.config import EMBEDDING_DIM
 from docs_assistant.providers.embeddings import FakeEmbedder
 from docs_assistant.services.ingestion import ingest_folder
-from docs_assistant.services.retrieval import search
+from docs_assistant.services.retrieval import SearchMode, search
 from docs_assistant.storage.models import Chunk
 from docs_assistant.storage.search import keyword_search
 
@@ -79,9 +81,7 @@ def test_invalid_k_is_refused(indexed: Session, k: int) -> None:
         search(indexed, FakeEmbedder(), "refund", k=k)
 
 
-def test_rare_word_beats_repeated_common_words(db_session: Session, tmp_path: Path) -> None:
-    """Sans IDF, les passages qui répètent « customer » passaient devant le seul passage
-    qui contient « voucher », le mot qui porte la question (cas réel du banc d'évaluation)."""
+def _tickets_and_voucher(db_session: Session, tmp_path: Path) -> None:
     for i in range(5):
         (tmp_path / f"ticket{i}.md").write_text(
             f"# Ticket {i}\n\n## Notes\n\nThe customer called. The customer was happy. "
@@ -92,7 +92,42 @@ def test_rare_word_beats_repeated_common_words(db_session: Session, tmp_path: Pa
         "# Loyalty\n\n## Points\n\nA voucher is worth EUR 10.\n", encoding="utf-8"
     )
     ingest_folder(db_session, tmp_path, FakeEmbedder())
-    ids = keyword_search(db_session, "customer voucher", 6)
+
+
+def _first_title(db_session: Session, ids: list[uuid.UUID]) -> str:
     first = db_session.get(Chunk, ids[0])
     assert first is not None
-    assert first.document.title == "Loyalty"
+    return first.document.title
+
+
+def test_rare_word_beats_repeated_common_words(db_session: Session, tmp_path: Path) -> None:
+    """Sans IDF, les passages qui répètent « customer » passaient devant le seul passage
+    qui contient « voucher », le mot qui porte la question (cas réel du banc d'évaluation)."""
+    _tickets_and_voucher(db_session, tmp_path)
+    assert _first_title(db_session, keyword_search(db_session, "customer voucher", 6)) == "Loyalty"
+
+
+def test_without_idf_repeated_common_words_win(db_session: Session, tmp_path: Path) -> None:
+    # Ce que mesure l'ablation « mots sans IDF » : le classement d'avant l'IDF.
+    _tickets_and_voucher(db_session, tmp_path)
+    ids = keyword_search(db_session, "customer voucher", 6, idf_weighting=False)
+    assert _first_title(db_session, ids).startswith("Ticket")
+
+
+class _NoEmbedder:
+    dim = EMBEDDING_DIM
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        raise AssertionError("la recherche par mots seule ne calcule pas d'embedding")
+
+
+def test_keyword_mode_never_embeds_the_question(indexed: Session) -> None:
+    hits = search(indexed, _NoEmbedder(), "refund days", k=2, mode=SearchMode.KEYWORDS)
+    assert hits[0].document_title == "Refund Policy"
+    assert all(h.vector_rank is None for h in hits)
+
+
+def test_vector_mode_ignores_keywords(indexed: Session) -> None:
+    hits = search(indexed, FakeEmbedder(), "refund days", k=2, mode=SearchMode.VECTORS)
+    assert hits
+    assert all(h.keyword_rank is None for h in hits)
