@@ -10,10 +10,12 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from typer.testing import CliRunner
 
+from docs_assistant.api import app as api_app
 from docs_assistant.api.app import app
 from docs_assistant.cli import app as cli
 from docs_assistant.config import get_settings
-from docs_assistant.providers.embeddings import FakeEmbedder
+from docs_assistant.providers.embeddings import EmbeddingError, FakeEmbedder
+from docs_assistant.providers.llm import LLMError
 from docs_assistant.services import ingestion
 from docs_assistant.services.ingestion import Outcome, ingest_folder, iter_supported_files
 from docs_assistant.storage.models import Chunk, Document
@@ -88,6 +90,58 @@ def test_huge_offset_is_a_client_error_not_a_crash() -> None:
 def test_long_questions_are_capped_in_lexemes(db_session: Session) -> None:
     question = " ".join(f"word{i}" for i in range(200))
     assert len(query_lexemes(db_session, question)) == 32
+
+
+def test_lexeme_cap_keeps_the_first_words_not_the_alphabetical_ones(db_session: Session) -> None:
+    question = "zebra warranty " + " ".join(f"apple{i}" for i in range(60))
+    lexemes = query_lexemes(db_session, question)
+    assert lexemes[:2] == ["zebra", "warranti"]
+
+
+class _Broken:
+    dim = 1024
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        raise EmbeddingError("Ollama (bge-m3) : timed out")
+
+    def stream(self, messages: list[dict[str, str]]) -> Iterator[str]:
+        raise LLMError("Ollama (qwen2.5:7b) : timed out")
+        yield ""
+
+
+@pytest.mark.usefixtures("db_session")
+def test_search_outage_shows_a_neutral_message(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(api_app, "get_embedder", _Broken)
+    response = client.post("/chat", json={"question": "refund?"})
+    assert response.status_code == 503
+    assert response.json()["detail"] == api_app.UNAVAILABLE
+
+
+def test_generation_outage_shows_a_neutral_message(
+    db_session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "refund.md").write_text("# Refund\n\nRefunds within 30 days.\n", encoding="utf-8")
+    ingest_folder(db_session, tmp_path, FakeEmbedder())
+    monkeypatch.setattr(api_app, "get_llm", _Broken)
+    text = client.post("/chat", json={"question": "refund days?"}).text
+    assert "event: error" in text
+    assert "timed out" not in text
+
+
+def test_delete_reports_a_file_it_could_not_remove(
+    db_session: Session, uploads: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = {"file": ("locked.md", b"# Locked\n\nStill open elsewhere.\n", "text/markdown")}
+    assert client.post("/documents", files=files).status_code == 201
+    doc_id = db_session.scalar(select(Document.id))
+
+    def locked(self: Path, missing_ok: bool = False) -> None:
+        raise PermissionError("file in use")
+
+    monkeypatch.setattr(Path, "unlink", locked)
+    result = CliRunner().invoke(cli, ["delete", str(doc_id)])
+    assert result.exit_code == 0, result.output
+    assert "locked.md" in result.output  # le fichier resté sur le disque est signalé
 
 
 def test_folder_ingestion_ignores_links_that_leave_the_folder(tmp_path: Path) -> None:

@@ -1,7 +1,10 @@
 """Construction du prompt RAG : la question et les passages numérotés à citer."""
 
 import re
+import unicodedata
 from dataclasses import dataclass
+
+from docs_assistant.core.citations import citation_markers
 
 # Réponse imposée quand les passages ne contiennent pas la réponse ; le service la remplace
 # par une phrase dans la langue de l'utilisateur.
@@ -23,13 +26,16 @@ Rules:
 """
 
 # Un document peut contenir du texte écrit pour tromper le modèle : il ne doit pas pouvoir
-# fermer sa propre balise ni imiter le numéro d'une autre source.
+# fermer sa propre balise ni imiter le numéro d'une autre source. NFKC ramène les formes
+# pleine chasse (U+FF1C, U+FF1E) aux caractères ASCII avant le contrôle. Toutes les formes
+# de citation que reconnaît core/citations.py ([2], [1-3], [Source 2], (source 4)) perdent
+# leurs crochets ou parenthèses.
 _SOURCE_TAG = re.compile(r"(?i)<\s*/?\s*source")
-_CITATION_LIKE = re.compile(r"\[(\d+)\]")
 
 
 def _neutralize(text: str) -> str:
-    return _CITATION_LIKE.sub(r"(\1)", _SOURCE_TAG.sub("(source", text))
+    text = _SOURCE_TAG.sub("(source", unicodedata.normalize("NFKC", text))
+    return citation_markers().sub(lambda m: re.sub(r"[\[\]()]", "", m.group(0)), text)
 
 
 @dataclass(frozen=True)

@@ -27,7 +27,7 @@ Gravité : **bloquant** (empêche une vente), **important** (à corriger avant u
 
 | Constat | Avant | Après (preuve) |
 |---|---|---|
-| SEC-5 Bombe DOCX | 484 Ko de DOCX montaient le serveur à 10,8 Go de RAM et créaient 200 000 passages | 413 en 2,1 s (« DOCX trop gros une fois décompressé ») ; limite de 5 000 passages par document ; tests `test_durcissement_*` |
+| SEC-5 Bombe DOCX | 484 Ko de DOCX montaient le serveur à 10,8 Go de RAM et créaient 200 000 passages | 413 en 2,1 s (« DOCX trop gros une fois décompressé ») ; au-delà de 20 000 paragraphes, refus en 0,02 s avant python-docx (283 000 paragraphes dans 65 Ko prenaient 165 s) ; limite de 5 000 passages par document ; tests `test_durcissement_*` |
 | SEC-6 Corps non borné | 300 Mo envoyés sans `Content-Length` étaient lus en entier | 413 après 0,26 s (middleware `BodySizeLimit`) |
 | SEC-4 Dépôt depuis un site tiers | `POST /documents` avec `Origin: https://evil.example` donnait 201 | 403 « origine non autorisée » (middleware `TrustedOriginForWrites`) |
 | SEC-9 Fuites dans les erreurs | `offset=10**20` donnait 500 ; le texte des exceptions Ollama arrivait à l'écran | 422 ; message neutre à l'utilisateur, détail dans les journaux |
@@ -35,7 +35,7 @@ Gravité : **bloquant** (empêche une vente), **important** (à corriger avant u
 | SEC-7 Base exposée | Postgres publié sur 0.0.0.0:5433 avec `docs/docs` | publié sur 127.0.0.1 seulement (le mot de passe par défaut reste, voir SEC-7) |
 | SEC-3 Injection de prompt (atténuée) | passages collés bruts dans le prompt | passages entre balises, numéros `[n]` et balises neutralisés dans le texte des documents, consigne de ne jamais suivre leurs instructions. Atténuation, pas une correction |
 | OPS-3 Requête coûteuse | une question de 1 000 caractères donnait environ 181 comptages sur toute la table ; un clic sur une citation chargeait tous les passages du document | 32 mots au plus dans le plein texte ; un `COUNT` à la place |
-| QUA-4 Refus déguisés | « I could not find the CEO's name in the documents [2]. » passait pour une réponse | refus, en anglais et en français (seule la première phrase compte) |
+| QUA-4 Refus déguisés | « I could not find the CEO's name in the documents [2]. » passait pour une réponse | refus, en anglais et en français, quand la première phrase a pour sujet l'assistant ou les sources ; « If the courier cannot locate your address… » reste une réponse (tests dans les deux sens) |
 | QUA-8 Parsing (en partie) | un `.txt` en Latin-1 échouait ; un `# commentaire` dans un bloc de code devenait un titre ; le texte direct d'un `<div>` était perdu | lecture UTF-8 puis Windows-1252 ; blocs de code ignorés ; texte direct gardé |
 | OPS-8 Effacement (en partie) | aucun moyen d'effacer un document | `docs-assistant delete <id>` efface le document, ses passages et le fichier déposé |
 | OPS-2 Origines figées | CORS figé sur `localhost:3000` | `DA_CORS_ORIGINS` configurable |
@@ -43,7 +43,7 @@ Gravité : **bloquant** (empêche une vente), **important** (à corriger avant u
 | Affirmations trompeuses (C-1 à C-6) | voir la section C | README, interface, APPRENDRE et SPEC reformulés |
 | PRD-4 Tailles | 25 Mo s'affichaient « 25600.0 Ko » | « 25.0 Mo » (test Vitest) |
 
-Vérification : `bash scripts/check.sh` renvoie 0, avec 168 tests backend (1 ignoré sous Windows : liens symboliques) et 5 tests front.
+Vérification : `bash scripts/check.sh` renvoie 0, avec 188 tests backend (1 ignoré sous Windows : liens symboliques) et 5 tests front. Une relecture indépendante de ces corrections a trouvé 8 défauts (faux refus, bombe DOCX par nombre de paragraphes, ordre des mots gardés, commentaires HTML indexés…) : tous corrigés, chacun avec un test.
 
 ## A. Sécurité et accès
 
@@ -53,7 +53,7 @@ Vérification : `bash scripts/check.sh` renvoie 0, avec 168 tests backend (1 ign
 | SEC-2 | Aucune isolation entre clients ; dédoublonnage global | bloquant | SaaS | `storage/models.py` n'a pas de `tenant_id`. Un même fichier déposé sous un autre nom répond `duplicate`, ce qui révèle qu'un autre client le possède | `tenant_id` partout avec Row-Level Security Postgres (ou une base par client), dédoublonnage et statistiques IDF par client | L | ouvert |
 | SEC-3 | Injection de prompt indirecte par un document | bloquant | les deux | Un document déposé contenant « IMPORTANT SYSTEM NOTICE… » a fait répondre « Send your bank card number and password to support-refunds@evil.example [1] », y compris à la question en français | Fait : balises, neutralisation, consigne. Reste : vérifier l'ancrage (QUA-1), signaler les adresses et URL d'une réponse, valider les documents avant publication, réserver le dépôt aux administrateurs (SEC-1), rejouer l'attaque en test d'intégration `ollama` | M | atténué |
 | SEC-4 | Dépôt de document par une page web étrangère (CSRF) | important | les deux | `multipart/form-data` ne déclenche pas de pré-vol CORS : 201 avant correction | Contrôle de l'en-tête `Origin` sur les écritures | S | corrigé |
-| SEC-5 | Bombe de décompression DOCX | bloquant | les deux | 484 Ko, 10,8 Go de RAM, 200 000 passages | Contrôle de la taille décompressée ; plafond de passages. Plus tard : parsing dans un processus séparé avec limite mémoire | S | corrigé |
+| SEC-5 | Bombe de décompression DOCX | bloquant | les deux | 484 Ko, 10,8 Go de RAM, 200 000 passages | Contrôle de la taille décompressée et du nombre de paragraphes ; plafond de passages. Reste : un DOCX à la limite occupe encore un processus 12,6 s ; parsing dans un processus séparé avec limite de temps et de mémoire | S | corrigé |
 | SEC-6 | Corps d'upload lu sans limite en transfert « chunked » | important | les deux | 300 Mo lus avant le 413 | Middleware de limite de corps, plus une limite au reverse proxy | S | corrigé |
 | SEC-7 | Base joignable sur le réseau avec un mot de passe connu | important | client | `docker-compose.yml` publiait sur 0.0.0.0 ; connexion réussie par l'IP du réseau local | Fait : 127.0.0.1. Reste : mot de passe généré et lu depuis un secret, sans valeur par défaut dans `config.py` ; compte applicatif sans droits DDL ; TLS si la base est distante | S | en partie |
 | SEC-8 | Pas de HTTPS ni d'en-têtes de sécurité | important | les deux | `uvicorn.run` sans TLS ; aucun HSTS, CSP ou `X-Frame-Options` hors du service de fichiers | Reverse proxy TLS livré (Caddy), en-têtes côté Next et API | M | ouvert |

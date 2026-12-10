@@ -31,15 +31,30 @@ class CheckedAnswer:
 
 # Réponse qui, malgré une citation, dit ne pas avoir trouvé. On ne regarde que la première
 # phrase : « 30 jours [1]. Les sources ne parlent pas des cartes cadeaux. » reste une réponse.
+# Les motifs sont ancrés au début de la phrase, avec pour sujet l'assistant ou les sources :
+# « If the courier cannot locate your address… » ou « No information is shared… » sont des
+# réponses. Une suite qui conclut (« …do not mention a fee, so refunds are free ») aussi.
+_SOURCES_EN = r"the (?:provided |given )?(?:sources?|documents?|passages?|context)"
+_SOURCES_FR = r"(?:le|les|ce|ces) (?:documents?|sources?|passages?|extraits?)"
 _NON_ANSWER = re.compile(
-    r"(?i)^\W*not[ _]found[\s.!\[\]\d]*$"  # « not found [1] » seul, pas « si le colis n'est... »
-    r"|\b(?:could ?n[o']t|cannot|can't|unable to|did ?n[o']t)\s+(?:find|locate)\b"
-    r"|\bno information\b"
-    r"|\b(?:sources?|documents?|passages?|context)\s+(?:do|does|did)\s*(?:n't|\s+not)\s+"
-    r"(?:contain|mention|provide|include|specify|say)\b"
-    r"|\bje ne (?:trouve|vois) pas\b|\baucune information\b"
-    r"|\bne (?:contien|mentionn|précis|indiqu)(?:en)?t pas\b"
+    r"(?i)^\W*(?:"
+    r"not[ _]found[\s.!\[\]\d]*$"
+    r"|(?:i|we)\s+(?:could ?n[o'\u2019]t|cannot|can['\u2019]t|did ?n[o'\u2019]t"
+    r"|was unable to|am unable to)\s+(?:find|locate)\b"
+    r"|there (?:is|was) no information\b"
+    rf"|{_SOURCES_EN}\s+(?:do|does|did)\s*(?:n['\u2019]t|\s+not)\s+"
+    r"(?:contain|mention|provide|include|specify|say)\b(?![^.]*,\s*(?:so|therefore|which)\b)"
+    r"|je ne (?:trouve|vois) pas\b|je n['\u2019]ai pas trouvé\b"
+    r"|(?:il n['\u2019]y a )?aucune information (?:sur|concernant|à propos)\b"
+    rf"|{_SOURCES_FR}\s+n(?:e\s+|['\u2019])(?:contien|mentionn|précis|indiqu)\w*\s+pas\b"
+    r"(?![^.]*,\s*(?:donc|ainsi)\b)"
+    r")"
 )
+
+
+def citation_markers() -> re.Pattern[str]:
+    """Motif des marqueurs que check_answer reconnaît comme citations."""
+    return _MARKER
 
 
 def contains_not_found(text: str) -> bool:

@@ -63,11 +63,13 @@ def ingest(folder: Path) -> None:
 def delete(document_id: uuid.UUID) -> None:
     """Efface un document et ses passages (identifiant visible dans GET /documents)."""
     with session_factory()() as session:
-        title = delete_document(session, document_id, get_settings().upload_dir)
-    if title is None:
+        deleted = delete_document(session, document_id, get_settings().upload_dir)
+    if deleted is None:
         print(f"Aucun document {document_id}")
         raise typer.Exit(1)
-    print(f"Document effacé : {title}")
+    print(f"Document effacé : {deleted.title}")
+    if deleted.leftover_file is not None:
+        print(f"Fichier resté sur le disque, à effacer à la main : {deleted.leftover_file}")
 
 
 @app.command()

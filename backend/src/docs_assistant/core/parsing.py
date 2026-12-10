@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from bs4 import BeautifulSoup
+from bs4.element import NavigableString, PreformattedString, Tag
 from docx import Document as DocxDocument
 from docx.table import Table
 from pypdf import PdfReader
@@ -149,6 +150,33 @@ def _check_docx_archive(path: Path) -> None:
     if inflated > MAX_DOCX_UNCOMPRESSED_BYTES:
         limit_mb = MAX_DOCX_UNCOMPRESSED_BYTES // (1024 * 1024)
         raise DocumentTooLargeError(f"DOCX trop gros une fois décompressé (max {limit_mb} Mo)")
+    paragraphs = _count_docx_paragraphs(path)
+    if paragraphs > MAX_DOCX_PARAGRAPHS:
+        raise DocumentTooLargeError(
+            f"DOCX trop long : {paragraphs} paragraphes (max {MAX_DOCX_PARAGRAPHS})"
+        )
+
+
+# python-docx lit environ 1 700 paragraphes par seconde (30 s pour 50 000, près de 3 minutes
+# pour 283 000) : on les compte d'abord, en flux, sans construire l'arbre XML. 20 000 couvre
+# un document de plusieurs centaines de pages.
+MAX_DOCX_PARAGRAPHS = 20_000
+_PARAGRAPH_TAG = re.compile(rb"<w:p[ >/]")
+
+
+def _count_docx_paragraphs(path: Path) -> int:
+    count, tail = 0, b""
+    with zipfile.ZipFile(path) as archive:
+        if "word/document.xml" not in archive.namelist():
+            return 0  # python-docx refusera le fichier avec son propre message
+        with archive.open("word/document.xml") as xml:
+            while chunk := xml.read(1024 * 1024):
+                data = tail + chunk
+                count += len(_PARAGRAPH_TAG.findall(data))
+                # 4 octets : trop court pour contenir une balise entière (jamais comptée deux
+                # fois), assez pour recoller une balise coupée entre deux morceaux.
+                tail = data[-4:]
+    return count
 
 
 def parse_docx(path: Path) -> ParsedDocument:
@@ -180,6 +208,7 @@ def parse_docx(path: Path) -> ParsedDocument:
 
 
 _MD_HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*$")
+_MD_FENCE = re.compile(r"^(`{3,}|~{3,})(.*)$")
 
 
 def parse_markdown(path: Path) -> ParsedDocument:
@@ -193,11 +222,21 @@ def parse_markdown(path: Path) -> ParsedDocument:
             blocks.append(Block(_clean(" ".join(paragraph)), section=section))
             paragraph.clear()
 
-    in_code = False
+    # Un bloc de code se ferme sur le même caractère, au moins aussi long, sans texte après :
+    # un ```` qui montre un ``` (doc sur Markdown) reste ouvert jusqu'à son propre ````.
+    fence = ""
     for line in _read_text(path).splitlines():
-        if line.strip().startswith(("```", "~~~")):
-            in_code = not in_code
-        heading = None if in_code else _MD_HEADING.match(line.strip())
+        marker = _MD_FENCE.match(line.strip())
+        if marker and not fence:
+            fence = marker.group(1)
+        elif (
+            marker
+            and marker.group(1)[0] == fence[0]
+            and len(marker.group(1)) >= len(fence)
+            and not marker.group(2).strip()
+        ):
+            fence = ""
+        heading = None if fence else _MD_HEADING.match(line.strip())
         if heading:
             flush()
             if len(heading.group(1)) == 1 and not title:
@@ -212,32 +251,83 @@ def parse_markdown(path: Path) -> ParsedDocument:
     return ParsedDocument(title or _title_from_name(path), tuple(blocks))
 
 
-_HTML_BLOCKS = ["h2", "h3", "h4", "p", "li", "td", "th", "dt", "dd", "blockquote", "pre", "div"]
+_HTML_HEADINGS = {"h2", "h3", "h4", "h5", "h6"}
+_HTML_BLOCKS = [
+    "h1",
+    *_HTML_HEADINGS,
+    "p",
+    "li",
+    "td",
+    "th",
+    "dt",
+    "dd",
+    "blockquote",
+    "pre",
+    "div",
+    "section",
+    "article",
+    "main",
+    "aside",
+    "ul",
+    "ol",
+    "dl",
+    "table",
+    "tr",
+    "tbody",
+    "thead",
+]
 
 
 def parse_html(path: Path) -> ParsedDocument:
     soup = BeautifulSoup(_read_text(path), "html.parser")
-    for noise in soup(["script", "style", "nav", "footer", "header"]):
+    for noise in soup(["script", "style", "nav", "footer", "header", "title"]):
         noise.decompose()
     h1 = soup.find("h1")
     title = _clean(h1.get_text()) if h1 else ""
     if not title and soup.title:
         title = _clean(soup.title.get_text())
+    for head in soup(["head", "title"]):
+        head.decompose()
     section: str | None = None
     blocks: list[Block] = []
-    for el in soup.find_all(_HTML_BLOCKS):
-        if el.find(_HTML_BLOCKS) is None:
-            text = _clean(el.get_text(" "))
-        else:
-            # Un bloc qui en contient d'autres laisse parler ses enfants ; on garde seulement
-            # son texte direct (« Note : <p>...</p> »), sinon il serait perdu.
-            text = _clean(" ".join(el.find_all(string=True, recursive=False)))
-        if not text:
-            continue
-        if el.name in ("h2", "h3", "h4"):
+
+    def emit(text: str, tag: str | None) -> None:
+        nonlocal section
+        text = re.sub(r"\s+", " ", text).strip()
+        if not text or tag == "h1":
+            return
+        if tag in _HTML_HEADINGS:
             section = text
         else:
             blocks.append(Block(text, section=section))
+
+    def inline_text(node: Any) -> str:
+        if isinstance(node, PreformattedString):  # commentaires, doctype : jamais indexés
+            return ""
+        if isinstance(node, NavigableString):
+            return str(node)
+        return "".join(inline_text(child) for child in node.children)
+
+    # Parcours dans l'ordre du document : le texte en ligne entre deux blocs enfants forme
+    # son propre bloc (« Note : <p>…</p> suite »), un lien ou du gras restent dans la phrase.
+    def walk(node: Any) -> None:
+        run: list[str] = []
+        for child in node.children:
+            is_block = isinstance(child, Tag) and (
+                child.name in _HTML_BLOCKS or child.find(_HTML_BLOCKS) is not None
+            )
+            if not is_block:
+                run.append(inline_text(child))
+                continue
+            emit("".join(run), None)
+            run.clear()
+            if child.find(_HTML_BLOCKS) is None:
+                emit(inline_text(child), child.name)
+            else:
+                walk(child)
+        emit("".join(run), None)
+
+    walk(soup.body or soup)
     return ParsedDocument(title or _title_from_name(path), tuple(blocks))
 
 

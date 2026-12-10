@@ -112,8 +112,16 @@ def ingest_file(
     return outcome, len(chunks)
 
 
-def delete_document(session: Session, document_id: uuid.UUID, upload_dir: Path) -> str | None:
-    """Efface un document et ses passages ; renvoie son titre, ou None s'il n'existe pas.
+@dataclass(frozen=True)
+class DeletedDocument:
+    title: str
+    leftover_file: Path | None  # fichier déposé qu'on n'a pas pu effacer (verrouillé, droits)
+
+
+def delete_document(
+    session: Session, document_id: uuid.UUID, upload_dir: Path
+) -> DeletedDocument | None:
+    """Efface un document et ses passages ; None s'il n'existe pas.
 
     Le fichier n'est supprimé que s'il a été envoyé par l'interface (rangé sous `upload_dir`) :
     un dossier ingéré appartient à son propriétaire, on n'y touche pas.
@@ -124,11 +132,15 @@ def delete_document(session: Session, document_id: uuid.UUID, upload_dir: Path) 
     title, source = doc.title, Path(doc.source)
     session.delete(doc)
     session.commit()
-    if source.resolve().is_relative_to(upload_dir.resolve()):
+    if not source.resolve().is_relative_to(upload_dir.resolve()):
+        return DeletedDocument(title, leftover_file=None)
+    try:
         source.unlink(missing_ok=True)
-        with suppress(OSError):
-            source.parent.rmdir()  # dossier de l'empreinte, s'il est vide
-    return title
+    except OSError:
+        return DeletedDocument(title, leftover_file=source)
+    with suppress(OSError):
+        source.parent.rmdir()  # dossier de l'empreinte, s'il est vide
+    return DeletedDocument(title, leftover_file=None)
 
 
 def iter_supported_files(folder: Path) -> list[Path]:

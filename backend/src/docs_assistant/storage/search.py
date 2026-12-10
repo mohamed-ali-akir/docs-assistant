@@ -2,7 +2,7 @@
 
 import uuid
 
-from sqlalchemy import Float, case, cast, func, literal, select
+from sqlalchemy import Float, case, cast, func, literal, select, text
 from sqlalchemy.dialects.postgresql import TSQUERY
 from sqlalchemy.orm import Session
 
@@ -28,11 +28,16 @@ MAX_QUERY_LEXEMES = 32
 
 
 def query_lexemes(session: Session, query: str) -> list[str]:
-    """Lexèmes distincts de la question, racinisés par Postgres (« expenses » -> « expens »)."""
+    """Lexèmes distincts de la question, racinisés par Postgres (« expenses » -> « expens »),
+    dans l'ordre de leur première apparition (un tsvector les range par ordre alphabétique)."""
     lexemes = session.scalars(
-        select(func.unnest(func.tsvector_to_array(func.to_tsvector("english", query))))
+        text(
+            "SELECT lexeme FROM unnest(to_tsvector('english', :query))"
+            " ORDER BY positions[1] LIMIT :limit"
+        ),
+        {"query": query, "limit": MAX_QUERY_LEXEMES},
     ).all()
-    return list(lexemes[:MAX_QUERY_LEXEMES])
+    return list(lexemes)
 
 
 def keyword_search(session: Session, query: str, limit: int) -> list[uuid.UUID]:
