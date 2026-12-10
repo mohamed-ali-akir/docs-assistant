@@ -121,9 +121,27 @@ Ajoute `--repeat N` à `docs-assistant eval` : la passe est lancée N fois et le
 
 ### À toi de coder
 
-Le contrôle des nombres (AUDIT.md, QUA-1) : écris `numbers_supported(answer: str, cited_passages: list[str]) -> list[str]` dans `core/citations.py`, qui renvoie les nombres de la réponse absents de tous les passages cités (en ignorant les numéros de citation `[n]`, et en ramenant « 1,080 » et « 1 080 » à la même forme). Test dans `backend/tests/test_citations.py` : « 1,080 euros per year [1] » avec le passage « 30 euros par mois » renvoie `["1080"]` ; « 30 days [1] » avec « within 30 days » renvoie `[]`. Question : faut-il refuser la réponse, ou afficher un avertissement ? Pense à un calcul juste (« 30 € × 12 = 360 € ») que ce contrôle signalerait.
+Le contrôle des nombres est fait (`core/answer_checks.py`, voir la section suivante). Lis `unsupported_numbers` et ses tests, puis trouve une réponse fausse qu'il laisse passer et ajoute-la comme test qui échoue (indice : une réponse qui garde le bon nombre mais change l'unité, « 30 days » au lieu de « 30 euros »).
 
 ### Questions d'entretien
 
 1. Ton assistant cite ses sources. Comment prouves-tu qu'une réponse est fidèle au passage cité, et pas seulement qu'elle cite un passage existant ?
 2. Quelles attaques sont propres à une application RAG qui indexe des documents envoyés par les utilisateurs, et comment les limites-tu ?
+
+## v3 — Contrôles de la réponse et ablation
+
+### Choix techniques
+
+- **Avertir plutôt que refuser, sauf pour les contacts** (`core/answer_checks.py`). Un nombre absent des passages cités peut être une erreur (« 1 080 € par an » quand la source dit 30 € par mois) ou un calcul juste (« 30 × 12 = 360 »). Refuser aurait supprimé de bonnes réponses ; un avertissement laisse juger. Un faux contact, lui, est le moyen d'une arnaque : il est masqué. Alternative écartée : un second appel au LLM pour juger chaque phrase, plus juste mais deux fois plus lent sur ce GPU.
+- **Masquer pendant le flux, pas seulement à la fin.** Le texte part vers l'écran au fil de l'eau : un masquage final arriverait trop tard. `stream_cut` ne coupe qu'entre deux mots et jamais dans une suite de chiffres, si bien qu'une adresse part entière, donc reconnaissable et masquée. Un test vérifie, pour chaque position de coupure, que le début envoyé est bien le début du texte final.
+- **Ce que le masquage n'arrête pas.** Dans l'injection de l'audit, l'adresse piégée est dans le document lui-même : « absente des sources » ne la bloque pas. D'où `DA_TRUSTED_DOMAINS`, une liste de domaines admis. C'est une défense par liste blanche, simple et vérifiable, au lieu d'essayer de deviner ce qui est malveillant.
+- **Ablation** (`docs-assistant ablation`). Même banc, cinq variantes de la recherche : vecteurs seuls, mots seuls avec et sans IDF, hybride avec et sans IDF. C'est la façon honnête de dire ce que chaque brique apporte, au lieu de l'affirmer.
+
+### À toi de coder
+
+`unsupported_numbers` compare des chiffres sans leur unité. Ajoute une variante qui compare le couple nombre + unité (« 30 days », « 30 euros ») quand l'unité suit le nombre, avec un test : « Refunds within 30 euros [1] » et le passage « within 30 days » doivent donner un avertissement. Puis lance `docs-assistant ablation` et explique en deux phrases pourquoi « Mots seuls, sans IDF » est la variante la plus faible sur ce corpus.
+
+### Questions d'entretien
+
+1. Pourquoi masquer un contact pendant le flux pose-t-il un problème de découpage, et comment t'assures-tu que l'écran ne montre jamais ce que la réponse finale cache ?
+2. Qu'est-ce qu'une ablation, et que t'apprend-elle que le score final seul ne dit pas ?

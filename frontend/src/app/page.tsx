@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Answer } from "@/components/Answer";
+import { Warnings } from "@/components/Warnings";
 import { SourcePanel } from "@/components/SourcePanel";
 import { askQuestion, type ChatResult } from "@/lib/api";
 
@@ -124,6 +125,7 @@ export default function ChatPage() {
                         onSelect={(n) => setSelected({ turn: turn.id, n })}
                       />
                     </div>
+                    <Warnings warnings={turn.result.warnings ?? []} />
                     {turn.result.refused ? (
                       <p className="mt-2 text-xs text-slate-500">
                         Aucun passage trouvé ne répond à la question. Essayez de la reformuler

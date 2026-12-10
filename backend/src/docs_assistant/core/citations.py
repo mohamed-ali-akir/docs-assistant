@@ -57,6 +57,16 @@ def citation_markers() -> re.Pattern[str]:
     return _MARKER
 
 
+def cited_numbers(text: str) -> list[int]:
+    """Numéros cités dans le texte, variantes comprises ([1-3] donne 1, 2, 3)."""
+    return [n for m in _MARKER.finditer(text) for n in _expand(m.group(1) or m.group(2))]
+
+
+def says_information_is_missing(sentence: str) -> bool:
+    """Vrai pour « Les sources ne mentionnent pas les cartes cadeaux. » et ses variantes."""
+    return _NON_ANSWER.search(sentence.strip()) is not None
+
+
 def contains_not_found(text: str) -> bool:
     return _NOT_FOUND.search(text.replace("*", "").replace("`", "")) is not None
 

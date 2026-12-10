@@ -10,18 +10,26 @@ import uvicorn
 from sqlalchemy.exc import OperationalError
 
 from docs_assistant.config import get_settings
-from docs_assistant.core.evaluation import CaseResult, failures, render_report
+from docs_assistant.core.evaluation import (
+    AblationRow,
+    CaseResult,
+    failures,
+    render_ablation,
+    render_report,
+)
 from docs_assistant.providers.embeddings import EmbeddingError
 from docs_assistant.providers.factory import get_embedder, get_llm
 from docs_assistant.providers.llm import LLMError
 from docs_assistant.services.evaluation import evaluate, load_reference
 from docs_assistant.services.ingestion import delete_document, ingest_folder
+from docs_assistant.services.retrieval import SearchMode
 from docs_assistant.services.retrieval import search as hybrid_search
 from docs_assistant.storage.db import session_factory
 
 _BACKEND = Path(__file__).resolve().parents[2]
 DEFAULT_REFERENCE = _BACKEND / "eval" / "jeu_reference.jsonl"
 DEFAULT_REPORT = _BACKEND.parent / "eval" / "rapport.md"
+DEFAULT_ABLATION = _BACKEND.parent / "eval" / "ablation.md"
 
 app = typer.Typer(
     no_args_is_help=True, help="DocsAssistant : RAG sur les documents d'une entreprise."
@@ -153,3 +161,39 @@ def eval_command(
     if failed := m.failed_thresholds():
         print(f"Seuils non atteints : {', '.join(failed)}")
         raise typer.Exit(1)
+
+
+@app.command()
+def ablation(
+    k: Annotated[int, typer.Option(help="Nombre de passages pour hit@k et MRR@k.")] = 5,
+    report: Annotated[Path, typer.Option(help="Chemin du rapport Markdown.")] = DEFAULT_ABLATION,
+    reference: Annotated[Path, typer.Option(help="Jeu de référence JSONL.")] = DEFAULT_REFERENCE,
+) -> None:
+    """Mesure l'apport de chaque brique de la recherche (vecteurs, mots, IDF, fusion)."""
+    if k < 1:
+        raise typer.BadParameter("k doit être >= 1")
+    try:
+        cases = load_reference(reference)
+    except (OSError, ValueError) as exc:
+        print(f"Jeu de référence illisible ({reference}) : {exc}")
+        raise typer.Exit(1) from exc
+    rows = []
+    try:
+        with session_factory()() as session:
+            for mode in SearchMode:
+                run = evaluate(session, get_embedder(), None, cases, k=k, mode=mode)
+                rows.append(AblationRow(mode.value, run.metrics, run.seconds))
+    except (EmbeddingError, OperationalError) as exc:
+        print(f"Ablation impossible : {exc}")
+        raise typer.Exit(1) from exc
+    settings = get_settings()
+    context = [
+        ("Date", datetime.now().strftime("%Y-%m-%d %H:%M")),
+        ("Embeddings", f"{settings.embedding_model} ({settings.provider})"),
+        ("Jeu de référence", f"{reference.name}, {len(cases)} questions"),
+    ]
+    text = render_ablation(rows, context)
+    report.parent.mkdir(parents=True, exist_ok=True)
+    report.write_text(text, encoding="utf-8", newline="\n")
+    print(text.split("\n\n", 2)[-1].rstrip())
+    print(f"Rapport : {report}")

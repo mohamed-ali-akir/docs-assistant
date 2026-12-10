@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     # en production : DA_CORS_ORIGINS='["https://docs.exemple.fr"]'.
     cors_origins: list[str] = ["http://localhost:3000"]
 
+    # Domaines admis pour les URL et adresses d'une réponse (sous-domaines compris) ; vide :
+    # tout domaine présent dans les sources est admis. DA_TRUSTED_DOMAINS='["acme.com"]'
+    # masque l'adresse d'hameçonnage qu'un document piégé ferait recopier au modèle.
+    trusted_domains: list[str] = []
+
     # "ollama" en usage réel, "fake" pour les tests et la CI (déterministe, sans GPU).
     provider: str = "ollama"
 

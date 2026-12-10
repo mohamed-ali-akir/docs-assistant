@@ -15,6 +15,9 @@ Projet d'apprentissage, pas un produit prêt à vendre : voir [AUDIT.md](AUDIT.m
 - Cherche en hybride : similarité vectorielle et plein texte Postgres, fusionnés par Reciprocal Rank Fusion.
 - Génère la réponse avec un LLM local (`qwen2.5:7b`), en streaming, en lui donnant les passages retrouvés comme seules sources autorisées.
 - Contrôle les numéros de citation `[n]` : un numéro qui ne correspond à aucun passage est retiré, une réponse sans citation ou qui dit ne pas savoir devient un refus. Ce contrôle ne vérifie pas que le passage cité soutient la phrase : le modèle peut encore se tromper en citant une vraie source.
+- Signale sous la réponse ce que les sources ne soutiennent pas : un nombre absent des passages que la phrase cite (« 1 080 € par an » quand la source dit 30 € par mois), une phrase sans citation. Masque une URL, une adresse e-mail ou un téléphone absent des sources, dès le flux ; avec `DA_TRUSTED_DOMAINS='["acme.com"]'`, masque aussi ceux d'un autre domaine, même si un document piégé les contient.
+
+  ![Document piégé : l'adresse est masquée dans la réponse, un avertissement s'affiche](docs/captures/contact-masque.jpg)
 - Refuse quand aucun passage ne permet de répondre. Il refuse aussi parfois à tort, quand la recherche rate le bon passage.
 - Interface web : chat, panneau du passage source au clic sur une citation, page de gestion des documents avec ajout de fichier.
 
@@ -91,6 +94,7 @@ Un jeu de référence écrit à la main ([backend/eval/jeu_reference.jsonl](back
 cd backend
 uv run docs-assistant eval                    # passe complète (~20 min), écrit eval/rapport.md
 uv run docs-assistant eval --retrieval-only   # recherche seule, quelques secondes
+uv run docs-assistant ablation               # apport de chaque brique (vecteurs, mots, IDF), écrit eval/ablation.md
 ```
 
 Résultats sur le vrai système (`bge-m3` + `qwen2.5:7b`), détail et échecs dans [eval/rapport.md](eval/rapport.md) :
@@ -113,6 +117,18 @@ Portée réelle de ces chiffres : c'est un banc de non-régression, pas une mesu
 - Un fait attendu se compare en sous-chaîne, sans détecter la négation : « not 30 days » contient « 30 days ».
 - La précision des citations ne regarde que le fichier cité, pas si le passage soutient la phrase.
 - Les questions hors corpus sont faciles (Coupe du monde, recettes).
+
+Ablation de la recherche (`docs-assistant ablation`, même jeu : hit@5 et MRR sur ses 45 questions du corpus, sans LLM, détail dans [eval/ablation.md](eval/ablation.md)) :
+
+| Variante | hit@5 | MRR@5 |
+|---|---|---|
+| Vecteurs seuls | 0,93 | 0,90 |
+| Mots seuls, sans IDF | 0,73 | 0,66 |
+| Mots seuls | 0,80 | 0,72 |
+| Hybride sans IDF | 0,93 | 0,87 |
+| Hybride (production) | 0,98 | 0,89 |
+
+L'IDF apporte le plus à la recherche par mots (0,73 à 0,80) et c'est lui qui rend la fusion utile (0,93 à 0,98). L'hybride trouve plus souvent le bon document dans les 5 premiers, mais le classe un peu moins haut que les vecteurs seuls (MRR 0,89 contre 0,90) : sur ce corpus, le gain vient des questions que les vecteurs ratent, pas du rang.
 
 Des questions posées en dehors du jeu ont produit des réponses fausses avec une citation : voir [AUDIT.md](AUDIT.md).
 
