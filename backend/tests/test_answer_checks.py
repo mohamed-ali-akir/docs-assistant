@@ -124,7 +124,7 @@ def test_streamed_prefix_is_always_masked_like_the_final_text(text: str) -> None
 
 def test_stream_cut_never_splits_a_phone_number() -> None:
     text = "Call +33 1 23 45 67 89 now"
-    assert stream_cut(text, text.index("45")) == len("Call")
+    assert stream_cut(text, text.index("45")) == len("Call ")
 
 
 # --- Synthèse ------------------------------------------------------------------------------
@@ -132,7 +132,8 @@ def test_stream_cut_never_splits_a_phone_number() -> None:
 
 def test_review_lists_every_warning_and_masks_the_text() -> None:
     answer = "The allowance is 1,080 euros per year [1]. Write to pay@evil.example for it."
-    text, warnings = review_answer(answer, {1: "30 euros per month."}, (), PLACEHOLDER)
+    cited = {1: "30 euros per month."}
+    text, warnings = review_answer(answer, cited, list(cited.values()), (), PLACEHOLDER)
     assert "evil.example" not in text
     assert [(w.kind, w.detail) for w in warnings] == [
         ("number", "1,080"),
@@ -141,6 +142,97 @@ def test_review_lists_every_warning_and_masks_the_text() -> None:
     ]
 
 
+def test_contact_from_an_uncited_passage_is_kept_like_in_the_stream() -> None:
+    # Le flux admet les contacts de tous les passages fournis : la réponse finale aussi.
+    answer = "Refunds take 30 days [1]. Write to help@acme.com for details [1]."
+    sources = ["Refunds within 30 days.", "Questions: help@acme.com"]
+    text, _ = review_answer(answer, {1: sources[0]}, sources, (), PLACEHOLDER)
+    assert "help@acme.com" in text
+
+
 @pytest.mark.parametrize("limit", [-5, 0, 100])
 def test_stream_cut_stays_inside_the_text(limit: int) -> None:
     assert 0 <= stream_cut("NOT_FO", limit) <= len("NOT_FO")
+
+
+# --- Défauts relevés par la relecture --------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Go to evil.example/refund now [1].",
+        "Allez sur evil.com.",
+        "Use hxxp://evil.example/refund [1].",
+        "Use ftp://evil.example/a [1].",
+        "Use //evil.example/a [1].",
+    ],
+)
+def test_url_without_http_is_masked(text: str) -> None:
+    masked, removed = mask_contacts(text, [], (), PLACEHOLDER)
+    assert "evil" not in masked
+    assert removed == 1
+
+
+@pytest.mark.parametrize("text", ["See handbook.pdf and Node.js 3.11 [1].", "Version 2.0.1 [1]."])
+def test_file_names_and_versions_are_not_urls(text: str) -> None:
+    assert mask_contacts(text, [], (), PLACEHOLDER) == (text, 0)
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["https://evil.com?x=.acme.com", "https://evil.com#.acme.com", "https://acme.com@evil.com/x"],
+)
+def test_query_fragment_or_userinfo_cannot_fake_a_trusted_domain(url: str) -> None:
+    masked, removed = mask_contacts(f"Open {url} now [1].", [url], ("acme.com",), PLACEHOLDER)
+    assert removed == 1, masked
+
+
+def test_phone_from_another_country_is_not_the_local_number() -> None:
+    text = "Call +44 1 23 45 67 89 [1]."
+    assert mask_contacts(text, ["Phone: 01 23 45 67 89"], (), PLACEHOLDER)[1] == 1
+    same = "Call +33 1 23 45 67 89 [1]."
+    assert mask_contacts(same, ["Phone: 01 23 45 67 89"], (), PLACEHOLDER)[1] == 0
+
+
+@pytest.mark.parametrize("phone", ["+1 (800) 555-0199", "1-800-555-0199", "800-555-0199"])
+def test_north_american_phone_formats_are_recognised(phone: str) -> None:
+    masked, removed = mask_contacts(f"Call {phone} today [1].", [], (), PLACEHOLDER)
+    assert removed == 1, masked
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Go to https://acme.com/refunds-2025 within 30 days [1]. Then wait.",
+        "Mail support@acme.com.2 within 30 days [1].",
+        "Open https://acme.com.1.2.3.4 within 30 days [1].",
+    ],
+)
+def test_streamed_prefix_never_shows_a_cut_contact(text: str) -> None:
+    sources = ["See https://acme.com/refunds or support@acme.com"]
+    final, _ = mask_contacts(text, sources, (), PLACEHOLDER)
+    for limit in range(len(text) + 1):
+        prefix, _ = mask_contacts(text[: stream_cut(text, limit)], sources, (), PLACEHOLDER)
+        assert final.startswith(prefix), (limit, prefix)
+
+
+def test_two_numbers_separated_by_a_space_stay_apart() -> None:
+    assert unsupported_numbers("En 2024 365 jours [1].", {1: "2024 : 365 jours."}) == []
+
+
+def test_decimal_is_not_the_integer_it_ends_with() -> None:
+    assert unsupported_numbers("It costs 5 EUR [1].", {1: "It costs 0,5 EUR."}) == ["5"]
+    assert unsupported_numbers("Version 3.11 [1].", {1: "Version 3.1.1."}) == ["3.11"]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "Les frais (env. 30 EUR) sont facturés [1].",
+        "Refunds take 30 days. [1] Then the money is back [2].",
+        "## Politique de remboursement de la société\nRefunds take 30 days [1].",
+    ],
+)
+def test_abbreviations_headings_and_leading_citations_are_not_uncited(answer: str) -> None:
+    assert uncited_sentences(answer) == []

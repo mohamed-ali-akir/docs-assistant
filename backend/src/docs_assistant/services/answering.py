@@ -120,7 +120,7 @@ def generate(
         if contains_not_found(full):
             break  # refus : plus rien ne part vers l'écran
         ready = masked(full[: stream_cut(full, len(full) - _HOLDBACK)])
-        if len(ready) > len(shown):
+        if len(ready) > len(shown) and ready.startswith(shown):
             yield Token(ready[len(shown) :])
             shown = ready
 
@@ -130,9 +130,9 @@ def generate(
             yield Token(refusal)
         yield Done(answer=refusal, citations=[], refused=True)
         return
-    if len(rest := masked(full)) > len(shown):
+    if len(rest := masked(full)) > len(shown) and rest.startswith(shown):
         yield Token(rest[len(shown) :])
     cited = {n: passages[n - 1].content for n in checked.cited}
-    text, warnings = review_answer(checked.text, cited, trusted_domains, placeholder)
+    text, warnings = review_answer(checked.text, cited, sources, trusted_domains, placeholder)
     citations = [_citation(n, hits[n - 1]) for n in checked.cited]
     yield Done(answer=text, citations=citations, refused=False, warnings=warnings)
