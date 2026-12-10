@@ -121,3 +121,42 @@ Exclu (pour l'instant) :
 
 - « Se connecte à une base de données » : l'assistant lit des fichiers (upload ou dossier) et stocke tout dans Postgres. Un connecteur vers une base métier existante n'est pas prévu, car le cas décrit (politique de remboursement) vit dans des documents.
 - Ajout d'un banc d'évaluation : non demandé, mais c'est la compétence la plus regardée en entretien RAG, et c'est la seule façon de prouver que le système répond juste.
+
+---
+
+# v2 — Audit de commercialisation
+
+## Objectif
+
+Répondre honnêtement à « l'application est-elle prête à être vendue ? », relever toutes les limites et les affirmations trompeuses, et dire comment corriger chacune. Corriger tout de suite celles qui sont sûres et rapides.
+
+## Définition de « terminé »
+
+1. `AUDIT.md` à la racine : un verdict, puis chaque constat avec sa gravité, le modèle de vente concerné (SaaS, installé chez le client, les deux), une preuve (fichier:ligne ou commande et sa sortie), la correction proposée et son effort.
+2. Chaque constat a été vérifié dans le code ou sur le produit réel avant d'être écrit ; les constats non confirmés sont retirés.
+3. Les corrections marquées « sûres » sont faites, chacune avec un test qui échoue avant et passe après.
+4. `bash scripts/check.sh` renvoie 0 et la CI est verte sur la PR.
+
+## Jalons
+
+### A1 — Audit parallèle
+- Livrable : trois rapports indépendants (sécurité et conformité ; qualité RAG et honnêteté des affirmations ; exploitation et produit).
+- Preuve : sondes sur l'API réelle (requêtes, temps de réponse), audit des dépendances.
+- Effort conseillé : high (sécurité)
+
+### A2 — Rapport `AUDIT.md`
+- Livrable : constats vérifiés, dédupliqués, classés ; plan de route vers une version vendable.
+- Dépend de : A1
+
+### A3 — Corrections sûres
+- Livrable : correctifs testés des constats « sûrs », marqués corrigés dans `AUDIT.md`.
+- Dépend de : A2
+
+### A4 — Relecture et fusion
+- Livrable : relecture neuve, PR, CI verte, merge ; section APPRENDRE.
+- Dépend de : A3
+
+## Décisions prises (v2)
+
+- Modèle de vente non tranché : chaque constat indique s'il concerne le SaaS, l'installation chez le client, ou les deux.
+- Seules les corrections sûres et locales sont faites (pas d'authentification complète, pas de nouvelle dépendance lourde) : les gros chantiers restent dans le plan de route.
