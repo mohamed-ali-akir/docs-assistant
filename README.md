@@ -118,6 +118,18 @@ Portée réelle de ces chiffres : c'est un banc de non-régression, pas une mesu
 - La précision des citations ne regarde que le fichier cité, pas si le passage soutient la phrase.
 - Les questions hors corpus sont faciles (Coupe du monde, recettes).
 
+Ablation de la recherche (`docs-assistant ablation`, même jeu de 45 questions, sans LLM, détail dans [eval/ablation.md](eval/ablation.md)) :
+
+| Variante | hit@5 | MRR@5 |
+|---|---|---|
+| Vecteurs seuls | 0,93 | 0,90 |
+| Mots seuls, sans IDF | 0,73 | 0,66 |
+| Mots seuls | 0,80 | 0,72 |
+| Hybride sans IDF | 0,93 | 0,87 |
+| Hybride (production) | 0,98 | 0,89 |
+
+L'IDF apporte le plus à la recherche par mots (0,73 à 0,80) et c'est lui qui rend la fusion utile (0,93 à 0,98). L'hybride trouve plus souvent le bon document dans les 5 premiers, mais le classe un peu moins haut que les vecteurs seuls (MRR 0,89 contre 0,90) : sur ce corpus, le gain vient des questions que les vecteurs ratent, pas du rang.
+
 Des questions posées en dehors du jeu ont produit des réponses fausses avec une citation : voir [AUDIT.md](AUDIT.md).
 
 ## Architecture
